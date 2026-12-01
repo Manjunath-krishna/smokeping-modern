@@ -1,0 +1,38 @@
+name: smokeping-demo
+
+x-server: &server
+  image: smokeping-modern-demo:local
+  read_only: true
+  tmpfs:
+    - /tmp:size=8m,mode=1777,noexec,nosuid,nodev
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  mem_limit: 48m
+  pids_limit: 16
+
+services:
+  demo:
+    <<: *server
+    build: .
+    networks:
+      - demo
+  ingress:
+    <<: *server
+    pull_policy: never
+    command: ["-c", "/etc/nginx/ingress.conf", "-g", "daemon off;"]
+    depends_on:
+      demo:
+        condition: service_started
+        restart: true
+    ports:
+      - "127.0.0.1:28992:8080"
+    networks:
+      - demo
+      - ingress
+
+networks:
+  demo:
+    internal: true
+  ingress: {}

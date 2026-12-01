@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Alerts · SmokePing</title>
+    <link rel="icon" type="image/png" href="/smokeping/favicon.png">
+    <link rel="stylesheet" href="../css/modern-screen.css">
+    <script src="../js/navigation.js" defer></script>
+    <script src="admin-auth.js" defer></script>
+    <script src="alerts.js" defer></script>
+</head>
+<body>
+    <main class="admin-page">
+        <a class="dashboard-action admin-home-link" href="../">Home dashboard</a>
+        <h1>Admin settings</h1>
+        <nav class="admin-nav" aria-label="Admin settings"></nav>
+        <h2>Alerts</h2>
+        <p id="alert-message" class="admin-notice" role="status" hidden></p>
+        <div id="alert-content" hidden>
+            <section class="alert-card" id="effective-policy" aria-labelledby="policy-heading" hidden>
+                <h3 id="policy-heading">Effective alert policy</h3>
+                <dl id="policy-metrics"></dl>
+            </section>
+            <section class="alert-card" aria-labelledby="alert-guide-heading">
+                <h3 id="alert-guide-heading" tabindex="-1">Set up alert delivery</h3>
+                <ol class="alert-setup-steps">
+                    <li>
+                        <h4>Add channel</h4>
+                        <p id="guide-channel-status" class="admin-hint"></p>
+                        <button id="guide-add-channel" type="button" class="dashboard-action">Add channel</button>
+                    </li>
+                    <li>
+                        <h4>Send test</h4>
+                        <div id="guide-channel-picker" hidden>
+                            <label for="guide-channel">Channel to test</label>
+                            <select id="guide-channel"></select>
+                        </div>
+                        <p id="guide-test-status" class="admin-hint" role="status"></p>
+                        <div class="trace-controls">
+                            <button id="guide-send-test" type="button" class="dashboard-action" hidden>Send test</button>
+                            <button id="guide-edit-channel" type="button" class="dashboard-action" hidden>Edit channel</button>
+                        </div>
+                    </li>
+                    <li>
+                        <h4>Create rule</h4>
+                        <p id="guide-rule-status" class="admin-hint"></p>
+                        <button id="guide-create-rule" type="button" class="dashboard-action" hidden>Create rule</button>
+                        <a id="guide-policy-link" class="dashboard-action" hidden>View effective host policy</a>
+                    </li>
+                </ol>
+            </section>
+            <section class="alert-card" aria-labelledby="channel-heading">
+                <div class="dashboard-heading-row">
+                    <h3 id="channel-heading">Notification channels</h3>
+                    <button id="add-channel" type="button" class="dashboard-action">Add channel</button>
+                </div>
+                <div id="channel-list"></div>
+                <form id="channel-form" hidden>
+                    <div class="admin-fields">
+                        <div><label for="channel-name">Name</label><input id="channel-name" name="name" maxlength="80" required></div>
+                        <div><label for="channel-kind">Transport</label><select id="channel-kind" name="kind">
+                            <option value="email">Email</option><option value="telegram">Telegram</option>
+                            <option value="teams">Microsoft Teams</option><option value="webhook">Webhook</option>
+                        </select></div>
+                    </div>
+                    <fieldset id="transport-fields"><legend>Connection</legend><p id="transport-help" class="admin-hint"></p><div class="admin-fields"></div></fieldset>
+                    <fieldset>
+                        <legend>Message template</legend>
+                        <label for="channel-subject">Subject</label><input id="channel-subject" name="subject" maxlength="250" required>
+                        <label for="channel-body">Message</label><textarea id="channel-body" name="body" rows="5" maxlength="3000" required></textarea>
+                        <p id="template-variables" class="admin-hint"></p>
+                        <details><summary>Preview with sample values</summary><pre id="template-preview"></pre></details>
+                    </fieldset>
+                    <label class="admin-checkbox"><input type="checkbox" name="enabled" checked> Enabled</label>
+                    <div class="trace-controls">
+                        <button type="submit" class="dashboard-action admin-save">Save channel</button>
+                        <button type="button" id="cancel-channel" class="dashboard-action">Cancel</button>
+                    </div>
+                </form>
+            </section>
+            <section class="alert-card" aria-labelledby="default-heading">
+                <h3 id="default-heading">Default transports</h3>
+                <p class="admin-hint">Rules that use defaults send through the selected channels. A host rule can use different channels or mute one alert type.</p>
+                <form id="default-form">
+                    <div id="default-channels" class="admin-group-options"></div>
+                    <button type="submit" id="save-defaults" class="dashboard-action admin-save">Save defaults</button>
+                </form>
+            </section>
+            <section class="alert-card" aria-labelledby="rule-heading">
+                <div class="dashboard-heading-row">
+                    <h3 id="rule-heading">Alert rules</h3>
+                    <button id="add-rule" type="button" class="dashboard-action">Add rule</button>
+                </div>
+                <p id="rule-intro" class="admin-hint">Host rules override global defaults for the same metric. Missing data rules use the host’s probe interval and send a recovery when measurements resume.</p>
+                <div id="rule-list"></div>
+                <form id="rule-form" hidden>
+                    <div class="admin-fields">
+                        <div><label for="rule-name">Name</label><input id="rule-name" name="name" maxlength="80" required></div>
+                        <div><label for="rule-target">Scope</label><select id="rule-target" name="target"></select></div>
+                        <div><label for="rule-metric">Alert type</label><select id="rule-metric" name="metric"><option value="loss">Packet loss</option><option value="latency">Median latency</option><option value="missing">Missing data</option></select></div>
+                        <div id="rule-threshold-field"><label for="rule-threshold" id="threshold-label">Threshold (%)</label><input id="rule-threshold" name="threshold" type="number" min="0.01" step="any" required></div>
+                        <div id="rule-count-field"><label for="rule-count">Consecutive checks</label><input id="rule-count" name="consecutive" type="number" min="1" max="20" value="3" required></div>
+                    </div>
+                    <fieldset>
+                        <legend>Transport</legend>
+                        <label for="rule-transport-mode">Delivery</label>
+                        <select id="rule-transport-mode" name="transport_mode">
+                            <option value="default">Use default transports</option>
+                            <option value="custom">Choose transports for this rule</option>
+                            <option value="mute">Mute this alert type for this host</option>
+                        </select>
+                        <p id="rule-default-summary" class="admin-hint" hidden></p>
+                        <div id="rule-channels" class="admin-group-options"></div>
+                    </fieldset>
+                    <label class="admin-checkbox"><input type="checkbox" name="enabled" checked> Enabled</label>
+                    <div class="trace-controls">
+                        <button type="submit" class="dashboard-action admin-save">Save rule</button>
+                        <button type="button" id="cancel-rule" class="dashboard-action">Cancel</button>
+                    </div>
+                </form>
+            </section>
+            <section class="alert-card" aria-labelledby="delivery-heading">
+                <div class="dashboard-heading-row">
+                    <h3 id="delivery-heading">Recent deliveries</h3>
+                    <button id="refresh-deliveries" type="button" class="dashboard-action">Refresh</button>
+                </div>
+                <div class="trace-table">
+                    <table>
+                        <thead><tr><th scope="col">Time</th><th scope="col">Event</th><th scope="col">Target</th><th scope="col">Channel</th><th scope="col">Status</th></tr></thead>
+                        <tbody id="delivery-list"></tbody>
+                    </table>
+                </div>
+                <p id="delivery-empty" class="admin-hint">No deliveries yet.</p>
+            </section>
+        </div>
+    </main>
+</body>
+</html>

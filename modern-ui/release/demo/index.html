@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Explore a simulated network incident in SmokePing Modern.">
+    <title>SmokePing Modern · Demo</title>
+    <link rel="stylesheet" href="/demo.css">
+    <script src="/demo.js" defer></script>
+</head>
+<body>
+    <a class="skip" href="#main">Skip to monitoring data</a>
+    <aside class="sidebar">
+        <a class="brand" href="/" aria-label="SmokePing Modern demo home">SmokePing <span>Modern</span></a>
+        <nav aria-label="Example targets">
+            <h2>Example targets</h2>
+            <a data-target="dns" href="?target=dns">DNS resolver</a>
+            <a data-target="gateway" href="?target=gateway">Branch gateway</a>
+            <a data-target="web" href="?target=web">Web endpoint</a>
+        </nav>
+        <p class="sidebar-note">All targets use example addresses.</p>
+    </aside>
+    <div class="workspace">
+        <header class="topbar">
+            <p>Monitoring demo</p>
+            <span>Read-only · Synthetic data</span>
+        </header>
+        <main id="main" tabindex="-1">
+            <div class="target-heading">
+                <div>
+                    <h1 id="target-name">DNS resolver</h1>
+                    <p id="target-address">192.0.2.53 · Example target</p>
+                </div>
+                <p id="target-status" class="badge">Recovered</p>
+            </div>
+            <p class="visually-hidden" id="updates" role="status"></p>
+            <noscript><p>Enable JavaScript to explore the simulated measurements and route history.</p></noscript>
+            <div id="measurements" hidden>
+                <dl class="metrics">
+                    <div><dt>Latest latency</dt><dd id="latest-latency"></dd></div>
+                    <div><dt>Peak packet loss</dt><dd id="peak-loss"></dd></div>
+                    <div><dt>Recorded samples</dt><dd id="coverage"></dd></div>
+                </dl>
+                <div class="monitor-grid">
+                    <section class="panel graph" aria-labelledby="graph-title">
+                        <header class="panel-heading">
+                            <h2 id="graph-title">Latency and packet loss</h2>
+                            <div class="ranges" role="group" aria-label="Chart time range">
+                                <button type="button" data-range="1" aria-pressed="true">1 hour</button>
+                                <button type="button" data-range="6" aria-pressed="false">6 hours</button>
+                                <button type="button" data-range="24" aria-pressed="false">24 hours</button>
+                            </div>
+                        </header>
+                        <figure>
+                            <figcaption id="range-summary"></figcaption>
+                            <div class="legend" aria-hidden="true">
+                                <span class="latency-key">Median latency (ms)</span>
+                                <span class="loss-key">Packet loss (%)</span>
+                            </div>
+                            <canvas id="graph" aria-hidden="true"></canvas>
+                            <p id="chart-description"></p>
+                        </figure>
+                        <details class="samples">
+                            <summary>Measurement table</summary>
+                            <table>
+                                <caption>Recent samples and peak packet loss in the selected range</caption>
+                                <thead><tr><th scope="col">Time (UTC)</th><th scope="col">Latency (ms)</th><th scope="col">Loss (%)</th></tr></thead>
+                                <tbody id="sample-rows"></tbody>
+                            </table>
+                        </details>
+                    </section>
+                    <section class="panel incident" aria-labelledby="incident-title">
+                        <header class="panel-heading"><h2 id="incident-title">Recent incident</h2></header>
+                        <div id="incident-content"></div>
+                    </section>
+                </div>
+                <section class="panel route" id="route-change" aria-labelledby="route-title">
+                    <header class="panel-heading">
+                        <div><h2 id="route-title" tabindex="-1">Traceroute history</h2><p id="route-description"></p></div>
+                        <button id="compare-route" type="button" aria-controls="route-table" aria-expanded="false">Compare routes</button>
+                    </header>
+                    <table id="route-table">
+                        <caption id="route-caption"></caption>
+                        <thead><tr><th scope="col">Hop</th><th scope="col" id="before-heading" hidden>Before change</th><th scope="col" id="current-heading">Latest route</th></tr></thead>
+                        <tbody id="route-rows"></tbody>
+                    </table>
+                </section>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Access help · SmokePing</title>
+    <link rel="icon" type="image/png" href="/smokeping/favicon.png">
+    <link rel="stylesheet" href="/smokeping/css/modern-screen.css">
+    <script src="/smokeping/js/navigation.js" defer></script>
+</head>
+<body class="signin-page">
+    <main class="signin-card" data-access-help>
+        <header class="signin-header">
+            <span class="signin-brand">SmokePing</span>
+        </header>
+        <h1>Access help</h1>
+        <a class="dashboard-action guest-signin-link" href="/smokeping/admin/login.html">Go to sign-in</a>
+        <h2>Set up the first account</h2>
+        <p>On the Docker host, run this command from the installation directory. Enter the code on the setup page within 15 minutes.</p>
+        <code class="admin-command">docker compose exec --user abc smokeping python3 /usr/local/lib/smokeping-admin/auth.py bootstrap-code</code>
+        <h2>Recover operator access</h2>
+        <p>Run this command on the Docker host. It prompts for a new password and signs out existing operator sessions.</p>
+        <code class="admin-command">docker compose exec --user abc smokeping python3 /usr/local/lib/smokeping-admin/auth.py reset-password</code>
+        <h2>Share monitoring access</h2>
+        <p>Viewers can inspect measurements and history. Operators also manage settings and run manual traceroutes. In Admin settings, open General and choose Set or change viewer password. Enter your current admin password and choose a viewer password to share with the intended viewers. Saving signs out existing viewers.</p>
+        <p>You can also set the viewer password from the Docker host.</p>
+        <code class="admin-command">docker compose exec --user abc smokeping python3 /usr/local/lib/smokeping-admin/auth.py set-viewer-password</code>
+    </main>
+</body>
+</html>

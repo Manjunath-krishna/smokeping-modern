@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Rebuild RRDs · SmokePing</title>
+    <link rel="icon" type="image/png" href="/smokeping/favicon.png">
+    <link rel="stylesheet" href="../css/modern-screen.css">
+    <script src="../js/navigation.js" defer></script>
+    <script src="admin-auth.js" defer></script>
+    <script src="rrd-rebuild.js" defer></script>
+</head>
+<body>
+    <main class="admin-page">
+        <a class="dashboard-action admin-home-link" href="../">Home dashboard</a>
+        <h1>Admin settings</h1>
+        <nav class="admin-nav" aria-label="Admin settings"></nav>
+        <h2>Rebuild or restore RRDs</h2>
+        <p class="admin-hint">SmokePing archives the originals and uses RRDtool to carry history into the new interval where possible. Changing resolution can affect how older data appears in graphs.</p>
+        <section class="admin-notice" id="rrd-status" aria-label="Rebuild status">
+            <p id="rrd-phase" role="status">Loading…</p>
+            <progress id="rrd-progress" aria-label="Files processed in current phase" hidden></progress>
+            <p id="rrd-count" class="admin-hint"></p>
+            <p id="rrd-file" class="admin-hint rrd-path"></p>
+            <p id="rrd-error" class="admin-hint" hidden></p>
+        </section>
+        <p id="rrd-restart" tabindex="-1" hidden>Start the queued operation with <code>docker compose restart smokeping</code>. Collection pauses until the files and configuration are consistent.</p>
+        <button class="dashboard-action" id="rrd-cancel" type="button" hidden>Cancel queued operation</button>
+        <details id="rrd-backups" class="admin-target-editor rrd-path" hidden>
+            <summary>Completed backup locations</summary>
+            <ul></ul>
+        </details>
+        <form id="rrd-form" hidden>
+            <fieldset>
+                <legend>RRD operation</legend>
+                <p id="rrd-current"></p>
+                <label for="rrd-operation">Operation</label>
+                <select id="rrd-operation" name="operation">
+                    <option value="rebuild">Rebuild at a different interval</option>
+                    <option value="restore">Restore a completed rebuild archive</option>
+                </select>
+                <p id="rrd-restore-note" class="admin-hint" hidden></p>
+                <div id="rrd-rebuild-fields">
+                    <label for="rrd-interval">New interval (seconds)</label>
+                    <input id="rrd-interval" name="interval" type="number" min="5" max="86400" required>
+                </div>
+                <div id="rrd-restore-fields" hidden>
+                    <label for="rrd-archive">Completed rebuild archive</label>
+                    <select id="rrd-archive" name="archive"></select>
+                    <p class="admin-hint">Restore activates the archived snapshot. More recent samples stay in the backup created before the restore.</p>
+                </div>
+            </fieldset>
+            <button class="dashboard-action admin-save" id="rrd-preview" type="submit">Preview affected RRDs</button>
+            <section id="rrd-plan" class="admin-target-editor" aria-labelledby="rrd-plan-title" hidden>
+                <h3 id="rrd-plan-title" tabindex="-1">Review the operation</h3>
+                <p id="rrd-plan-summary"></p>
+                <p id="rrd-plan-space"></p>
+                <p>Collection pauses after restart while SmokePing validates and applies the operation.</p>
+                <p class="rrd-path">Current files will be backed up under <code id="rrd-plan-path"></code>.</p>
+                <p id="rrd-plan-source" hidden></p>
+                <details id="rrd-plan-files"><summary>Show affected RRD files</summary><ul></ul></details>
+                <button class="dashboard-action admin-save" id="rrd-schedule" type="button">Schedule operation</button>
+            </section>
+        </form>
+    </main>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in · SmokePing</title>
+    <link rel="icon" type="image/png" href="/smokeping/favicon.png">
+    <link rel="stylesheet" href="/smokeping/css/modern-screen.css">
+    <script src="/smokeping/admin/login.js" defer></script>
+</head>
+<body class="signin-page">
+    <main class="signin-card">
+        <header class="signin-header">
+            <span class="signin-brand">SmokePing</span>
+            <a href="/smokeping/admin/help.html">Help</a>
+        </header>
+        <h1 id="login-title">Sign in to SmokePing</h1>
+        <p id="login-description" class="admin-hint"></p>
+        <p id="login-status" class="admin-notice" role="status">Checking this installation…</p>
+        <form id="login-form" hidden>
+            <div id="role-field" class="signin-field" hidden>
+                <label for="login-role">Access</label>
+                <select id="login-role" name="role">
+                    <option value="operator">Operator</option>
+                    <option value="viewer">Viewer</option>
+                </select>
+                <p id="role-help" class="admin-hint">Operators can change settings and run traceroutes.</p>
+            </div>
+            <div id="setup-code-field" class="signin-field" hidden>
+                <label for="setup-code">One-time setup code</label>
+                <p class="admin-hint" id="setup-code-help">Run the following command on the Docker host to get your code.</p>
+                <code class="admin-command">docker compose exec --user abc smokeping python3 /usr/local/lib/smokeping-admin/auth.py bootstrap-code</code>
+                <input id="setup-code" name="setup_code" autocomplete="one-time-code" spellcheck="false" maxlength="43" aria-describedby="setup-code-help">
+            </div>
+            <div class="signin-field">
+                <label for="admin-password" id="password-label">Password</label>
+                <input id="admin-password" name="password" type="password" autocomplete="current-password" maxlength="256" required>
+            </div>
+            <div id="confirm-password-field" class="signin-field" hidden>
+                <label for="confirm-password">Confirm password</label>
+                <input id="confirm-password" name="confirmation" type="password" autocomplete="new-password" maxlength="256">
+            </div>
+            <button type="submit" class="dashboard-action admin-save">Sign in</button>
+        </form>
+    </main>
+</body>
+</html>

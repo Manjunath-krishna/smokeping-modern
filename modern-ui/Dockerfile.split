@@ -1,0 +1,15 @@
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE} AS common
+COPY --chmod=0755 admin/install.sh /custom-cont-init.d/25-modern-admin
+COPY --chmod=0755 install-theme.sh /custom-cont-init.d/30-modern-theme
+
+FROM common AS collector
+RUN rm /etc/s6-overlay/s6-rc.d/user/contents.d/svc-apache \
+       /etc/s6-overlay/s6-rc.d/svc-smokeping/dependencies.d/svc-apache \
+    && touch /etc/s6-overlay/s6-rc.d/svc-smokeping/dependencies.d/init-services
+
+FROM common AS dashboard
+COPY --chmod=0755 dashboard-entrypoint.sh /usr/local/bin/dashboard-entrypoint
+ENTRYPOINT ["/usr/local/bin/dashboard-entrypoint"]
+HEALTHCHECK --interval=30s --timeout=4s --start-period=10s \
+    CMD curl -fsS --max-time 3 http://127.0.0.1/smokeping/admin/login.html -o /dev/null || exit 1

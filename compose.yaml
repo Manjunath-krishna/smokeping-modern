@@ -1,0 +1,28 @@
+services:
+  smokeping:
+    image: ${SMOKEPING_COLLECTOR_IMAGE:?Set the collector image}
+    environment: &environment
+      TZ: ${TZ:-Etc/UTC}
+      PUID: ${PUID:-911}
+      PGID: ${PGID:-911}
+      SMOKEPING_PROBE_LOCATION: ${SMOKEPING_PROBE_LOCATION:-}
+      SMOKEPING_NETWORK_NAME: ${SMOKEPING_NETWORK_NAME:-}
+      SMOKEPING_PUBLIC_ORIGIN: ${SMOKEPING_PUBLIC_ORIGIN:-}
+      SMOKEPING_RRD_PROFILE: ${SMOKEPING_RRD_PROFILE:-}
+      SMOKEPING_ALLOW_PRIVATE_NOTIFICATIONS: ${SMOKEPING_ALLOW_PRIVATE_NOTIFICATIONS:-0}
+    volumes: &storage
+      - config:/config
+      - data:/data
+      - runtime:/run/smokeping-admin
+    restart: unless-stopped
+  dashboard:
+    image: ${SMOKEPING_DASHBOARD_IMAGE:?Set the dashboard image}
+    ports:
+      - "127.0.0.1:${SMOKEPING_PORT:-8080}:80"
+    environment: *environment
+    volumes: *storage
+    restart: unless-stopped
+volumes:
+  config: {}
+  data: {}
+  runtime: {}

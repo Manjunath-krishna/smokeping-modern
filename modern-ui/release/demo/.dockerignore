@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!nginx.conf
+!ingress.conf
+!index.html
+!demo.css
+!demo.js

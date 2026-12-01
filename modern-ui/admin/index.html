@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin settings · SmokePing</title>
+    <link rel="icon" type="image/png" href="/smokeping/favicon.png">
+    <link rel="stylesheet" href="../css/modern-screen.css">
+    <script src="../js/navigation.js" defer></script>
+    <script src="admin-auth.js" defer></script>
+    <script src="admin.js" defer></script>
+</head>
+<body>
+    <main class="admin-page">
+        <a class="dashboard-action admin-home-link" href="../">Home dashboard</a>
+        <h1 id="setup-title">Admin settings</h1>
+        <nav class="admin-nav" aria-label="Admin settings"></nav>
+        <p id="setup-intro" class="admin-hint">Configure how SmokePing collects and displays measurements.</p>
+        <p id="setup-status" class="admin-notice" role="status">Loading settings…</p>
+        <a id="setup-host-link" class="dashboard-action" href="targets.html?view=hosts&amp;add=1" hidden>Add your first host</a>
+        <form id="setup-form" hidden>
+            <fieldset>
+                <legend>Display</legend>
+                <label for="timezone">Timezone</label>
+                <select id="timezone" name="timezone" required></select>
+            </fieldset>
+            <details class="admin-target-editor">
+                <summary>Advanced monitoring settings</summary>
+            <fieldset>
+                <legend>Latency monitoring</legend>
+                <p id="timing-note" class="admin-hint">These defaults apply to probes that inherit the SmokePing database settings.</p>
+                <p id="timing-rebuild" class="admin-hint" hidden><a href="rrd-rebuild.html">Rebuild RRDs to change the ping interval</a></p>
+                <div class="admin-fields">
+                    <div>
+                        <label for="ping_interval">Ping interval (seconds)</label>
+                        <input id="ping_interval" name="ping_interval" type="number" step="1" min="5" max="86400" required>
+                    </div>
+                    <div>
+                        <label for="ping_count">Pings per check</label>
+                        <input id="ping_count" name="ping_count" type="number" step="1" min="3" max="100" required>
+                    </div>
+                </div>
+            </fieldset>
+            <fieldset>
+                <legend>Traceroute</legend>
+                <p id="test-interval" class="admin-hint" hidden></p>
+                <div class="admin-fields">
+                    <div>
+                        <label for="trace_interval">Interval between traces</label>
+                        <select id="trace_interval" name="trace_interval">
+                            <option value="5">5 minutes</option>
+                            <option value="10">10 minutes</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="retention">Keep trace history for</label>
+                        <select id="retention" name="retention">
+                            <option value="30">30 days</option>
+                            <option value="60">60 days</option>
+                        </select>
+                    </div>
+                </div>
+            </fieldset>
+            <fieldset>
+                <legend>Network enrichment</legend>
+                <p class="admin-hint">Both fields are optional. PeeringDB identifies exchange networks. Your ASN lets SmokePing mark hops on your network.</p>
+                <div class="admin-fields">
+                    <div>
+                        <label for="asn">Your network’s public ASN</label>
+                        <input id="asn" name="asn" inputmode="numeric" placeholder="For example, AS64500" maxlength="12">
+                    </div>
+                    <div>
+                        <label for="peeringdb_key">PeeringDB API key</label>
+                        <input id="peeringdb_key" name="peeringdb_key" type="password" autocomplete="new-password" maxlength="512">
+                        <label id="clear-key-row" class="admin-checkbox" hidden>
+                            <input name="clear_peeringdb_key" type="checkbox"> Remove saved key
+                        </label>
+                    </div>
+                </div>
+            </fieldset>
+            </details>
+            <button class="dashboard-action admin-save" type="submit">Save settings</button>
+        </form>
+        <details class="admin-target-editor" id="origin-section" hidden>
+            <summary>Sign-in domain</summary>
+            <form id="origin-form" method="post">
+                <label for="sign-in-origin">Public HTTPS domain</label>
+                <input id="sign-in-origin" name="origin" type="text" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="monitor.example.com" maxlength="300">
+                <p class="admin-hint" id="origin-hint">Set this after DNS and HTTPS are working. Saving changes the sign-in address immediately. Leave blank to use the direct address.</p>
+                <button class="dashboard-action" type="submit">Save sign-in domain</button>
+                <p role="status"></p>
+            </form>
+        </details>
+        <details class="admin-target-editor" id="monitor-diagnostics" hidden>
+            <summary>Storage and worker status</summary>
+            <p role="status"></p>
+            <ul></ul>
+        </details>
+
+        <details class="admin-target-editor" id="password-section" hidden>
+            <summary>Change admin password</summary>
+            <form id="password-form" method="post">
+                <p class="admin-hint">Use 12 to 256 characters. Changing the password signs out all admin sessions.</p>
+                <p class="admin-notice" role="alert" id="password-error" hidden></p>
+                <div class="admin-fields">
+                    <div><label for="current-password">Current password</label><input id="current-password" name="password" type="password" autocomplete="current-password" maxlength="256" required></div>
+                    <div><label for="new-password">New password</label><input id="new-password" name="new_password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></div>
+                    <div><label for="confirm-password">Confirm new password</label><input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></div>
+                </div>
+                <button class="dashboard-action admin-save" type="submit">Change password</button>
+            </form>
+        </details>
+        <details class="admin-target-editor" id="viewer-password-section" hidden>
+            <summary>Set or change viewer password</summary>
+            <form id="viewer-password-form" method="post">
+                <p class="admin-hint">Use 12 to 256 characters. Saving signs out existing viewers.</p>
+                <p class="admin-notice" role="alert" hidden></p>
+                <p class="admin-notice" role="status" hidden></p>
+                <div class="admin-fields">
+                    <div><label for="viewer-operator-password">Current admin password</label><input id="viewer-operator-password" name="password" type="password" autocomplete="current-password" maxlength="256" required></div>
+                    <div><label for="new-viewer-password">New viewer password</label><input id="new-viewer-password" name="new_password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></div>
+                    <div><label for="confirm-viewer-password">Confirm viewer password</label><input id="confirm-viewer-password" name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></div>
+                </div>
+                <button class="dashboard-action admin-save" type="submit">Save viewer password</button>
+            </form>
+        </details>
+    </main>
+</body>
+</html>

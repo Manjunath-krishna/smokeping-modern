@@ -1,0 +1,17 @@
+services:
+  smokeping:
+    image: ${SMOKEPING_IMAGE:?Set SMOKEPING_IMAGE to a release tag or digest}
+    ports:
+      - "127.0.0.1:${SMOKEPING_PORT:-8080}:80"
+    environment:
+      SMOKEPING_RRD_PROFILE: ${SMOKEPING_RRD_PROFILE:-}
+      SMOKEPING_PUBLIC_ORIGIN: ${SMOKEPING_PUBLIC_ORIGIN:-}
+      SMOKEPING_ALLOW_PRIVATE_NOTIFICATIONS: ${SMOKEPING_ALLOW_PRIVATE_NOTIFICATIONS:-0}
+    volumes:
+      - config:/config
+      - data:/data
+    restart: unless-stopped
+
+volumes:
+  config: {}
+  data: {}

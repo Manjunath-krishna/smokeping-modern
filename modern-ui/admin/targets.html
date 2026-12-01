@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Hosts · SmokePing</title>
+    <link rel="icon" type="image/png" href="/smokeping/favicon.png">
+    <link rel="stylesheet" href="../css/modern-screen.css">
+    <script src="../js/navigation.js" defer></script>
+    <script src="admin-auth.js" defer></script>
+    <script src="targets.js" defer></script>
+</head>
+<body>
+    <main class="admin-page">
+        <a class="dashboard-action admin-home-link" href="../">Home dashboard</a>
+        <h1>Admin settings</h1>
+        <nav class="admin-nav" aria-label="Admin settings"></nav>
+        <h2 id="target-title">Hosts</h2>
+        <p id="target-intro" class="admin-hint"></p>
+        <p id="target-status" class="admin-notice" role="status">Loading…</p>
+        <section class="admin-next-action" id="host-next" aria-labelledby="host-stage" hidden>
+            <h3 id="host-stage"></h3>
+            <p id="host-next-action"></p>
+            <p id="activate-hosts" hidden>On the Docker host, run <code>docker compose restart smokeping</code> from the installation directory. Then reopen Hosts.</p>
+            <div class="trace-controls" id="host-next-controls">
+                <button type="button" class="dashboard-action" id="edit-host-details">Open host form</button>
+                <a class="dashboard-action" id="host-timing" href="./" target="_blank" rel="noopener" hidden>Review probe timing in a new tab</a>
+                <a class="dashboard-action" id="first-host-graph" hidden>Open host graph</a>
+            </div>
+        </section>
+        <ul id="target-measurements" class="admin-hint" hidden></ul>
+        <details class="admin-target-editor" id="target-editor" hidden>
+            <summary id="target-summary">Add target</summary>
+            <p id="first-host-help" class="admin-hint" hidden><button type="button" id="example-host" class="dashboard-action">Fill in a sample host</button></p>
+            <form id="target-form">
+                <fieldset>
+                    <legend id="target-action">New entry</legend>
+                    <div class="admin-fields">
+                        <div id="display-name-field"><label for="target-name">Display name</label><input id="target-name" name="name" maxlength="80"></div>
+                        <div id="target-parent-field"><label for="target-parent">Parent group</label><select id="target-parent" name="parent"></select></div>
+                        <div id="address-fields">
+                            <label for="target-address">Hostname or IP address</label><input id="target-address" name="address" maxlength="253" placeholder="router.example.com" aria-describedby="host-address-help">
+                            <p id="host-address-help" class="admin-hint">Use an address reachable from the SmokePing container. Loopback refers to the container itself.</p>
+                            <label class="admin-checkbox"><input type="checkbox" name="ipv6"> Use IPv6 for this hostname</label>
+                        </div>
+                    </div>
+                    <fieldset id="host-groups">
+                        <legend>Groups</legend>
+                        <div id="host-group-options" class="admin-group-options"></div>
+                    </fieldset>
+                    <p id="target-effect" class="admin-hint"></p>
+                </fieldset>
+                <div class="trace-controls">
+                    <button class="dashboard-action admin-save" type="submit">Save</button>
+                    <button class="dashboard-action" type="button" id="cancel-target-edit" hidden>Cancel</button>
+                    <button class="dashboard-action" type="button" id="discard-targets" hidden>Discard pending host changes</button>
+                </div>
+            </form>
+        </details>
+        <section class="admin-target-list" aria-label="Inventory">
+            <label for="target-filter">Filter inventory</label>
+            <input id="target-filter" type="search" placeholder="Name, address, or group">
+            <p id="inventory-scroll-hint" class="admin-hint" hidden>Scroll the table horizontally to see more columns.</p>
+            <div class="trace-table" id="inventory-table-scroll">
+                <table id="targets-table">
+                    <thead></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <p id="target-empty" class="admin-hint" hidden>No matching entries.</p>
+        </section>
+    </main>
+</body>
+</html>

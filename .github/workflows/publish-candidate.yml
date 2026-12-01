@@ -1,0 +1,79 @@
+name: Publish SmokePing candidate
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Candidate tag, such as v0.1.0-rc.1
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      collector: ${{ steps.build.outputs.collector }}
+      dashboard: ${{ steps.build.outputs.dashboard }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and publish amd64 candidate
+        id: build
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CANDIDATE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$CANDIDATE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+            echo "Provide a versioned release candidate tag, such as v0.1.0-rc.1." >&2
+            exit 1
+          fi
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$CANDIDATE_TAG"
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --name release --driver docker-container
+          docker buildx build --builder release --platform linux/amd64 \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$CANDIDATE_TAG" \
+            --tag "$image" --provenance=mode=max --sbom=true --push \
+            --metadata-file "$RUNNER_TEMP/image-metadata.json" modern-ui
+          digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/image-metadata.json")
+          ref="${image%:*}@$digest"
+          docker buildx imagetools inspect "$ref"
+          for role in collector dashboard; do
+            role_tag="${image%:*}-$role:$CANDIDATE_TAG"
+            docker buildx build --builder release --platform linux/amd64 \
+              --build-arg "BASE_IMAGE=$ref" --target "$role" -f modern-ui/Dockerfile.split \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --tag "$role_tag" --provenance=mode=max --sbom=true --push \
+              --metadata-file "$RUNNER_TEMP/$role.json" modern-ui
+            digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/$role.json")
+            printf '%s=%s@%s\n' "$role" "${role_tag%:*}" "$digest" >> "$GITHUB_OUTPUT"
+          done
+
+  verify:
+    needs: candidate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify anonymous installation of the exact published images
+        env:
+          COLLECTOR: ${{ needs.candidate.outputs.collector }}
+          DASHBOARD: ${{ needs.candidate.outputs.dashboard }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          python3 modern-ui/release/verify-candidate.py "$COLLECTOR" --dashboard "$DASHBOARD"
+          printf 'Verified public images\n\n%s\n\n%s\n' "$COLLECTOR" "$DASHBOARD" >> "$GITHUB_STEP_SUMMARY"
