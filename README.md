@@ -1,6 +1,8 @@
 # SmokePing Modern
 
-Investigate latency, packet loss, and traceroute changes from a self-hosted dashboard. **Try the read-only demo** for a simulated incident, or **install the beta** to measure your own network.
+Investigate latency, packet loss, and traceroute changes from a self-hosted dashboard. [Try the read-only demo](#try-the-read-only-demo) for a simulated incident, or [install the beta](#install-the-beta-with-docker-compose) to measure your own network.
+
+![Read-only demo showing the DNS resolver latency graph, 25% peak loss, and the alert and recovery timeline](demo-latency.jpg)
 
 ## Try the read-only demo
 
@@ -38,6 +40,12 @@ docker compose exec --user abc smokeping python3 /usr/local/lib/smokeping-admin/
 3. Run `docker compose restart smokeping` from the installation directory. Open **Hosts** and look for **First measurement received**. Allow a full default five-minute measurement interval after activation.
 
 Use `docker compose stop` to stop monitoring and `docker compose up -d` to resume with your data. [Beta release and build verification](https://github.com/Manjunath-krishna/smokeping-modern/releases/tag/v0.1.0-rc.1)
+
+## Traceroute comparison
+
+The route comparison highlights hop 3 switching from the original upstream to the alternate while the destination stays the same.
+
+![Before-and-after traceroutes with the changed upstream at hop 3 highlighted](demo-route.jpg)
 
 ## Project origins and development
 
