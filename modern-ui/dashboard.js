@@ -402,6 +402,21 @@
             ["without-fresh-data", "Without fresh data"],
         ]);
 
+        function category(host) {
+            if (host.state !== "Collecting" || host.loss == null) return "without-fresh-data";
+            if (host.loss === 100) return "unreachable";
+            return host.loss > 0 ? "degraded" : "reachable";
+        }
+
+        function reachabilityLabel(host) {
+            switch (category(host)) {
+                case "degraded": return "Degraded";
+                case "unreachable": return "Unreachable";
+                case "reachable": return "Reachable";
+                default: return host.state === "Collecting" ? "Missing data" : host.state;
+            }
+        }
+
         function setupOverview(section, filter, group, memberIds) {
             let incidentType = "active";
             const status = element("p", "dashboard-status", "Loading monitoring status…");
@@ -417,6 +432,7 @@
             navigation.setupTargetSearch(search.elements.filter, viewSignal, memberIds);
             section.append(search, status, results);
             let showAllAttention = false;
+            let showRankingDetails = false;
             let ageAtRefresh = 0;
             let refreshedAt = 0;
             const age = element("span", "", "");
@@ -449,12 +465,6 @@
                 return control;
             }
 
-            function category(host) {
-                if (host.state !== "Collecting" || host.loss == null) return "without-fresh-data";
-                if (host.loss === 100) return "unreachable";
-                return host.loss > 0 ? "degraded" : "reachable";
-            }
-
             function trendSamples(trend, end, seconds) {
                 const start = end - seconds;
                 return (trend?.points ?? []).flatMap(([index, latency, loss]) => {
@@ -476,7 +486,9 @@
                         ? (baseline[mid] + baseline[Math.floor((baseline.length - 1) / 2)]) / 2 : null;
                     const recent = samples.filter(p => p.timestamp > cutoff);
                     const latest = host.state === "Collecting" && host.last_measurement > end - seconds;
-                    const loss = Math.max(0, latest ? host.loss : 0, ...samples.map(p => p.loss ?? 0));
+                    const measuredLoss = samples.map(p => p.loss).filter(value => value != null);
+                    if (latest && host.loss != null) measuredLoss.push(host.loss);
+                    const loss = measuredLoss.length ? Math.max(...measuredLoss) : null;
                     const peak = Math.max(0, latest && host.last_measurement > cutoff ? host.latency : 0,
                         ...recent.map(p => p.latency ?? 0));
                     const spike = typical != null && peak >= typical * 1.5 && peak - typical >= 10;
@@ -494,27 +506,34 @@
                     (b.spike ? b.peak - b.typical : 0) - (a.spike ? a.peak - a.typical : 0) ||
                     a.host.label.localeCompare(b.host.label));
                 panel.append(element("h3", "", "Peers needing attention"));
-                panel.append(element("p", "dashboard-status",
-                    "Peak loss over the last hour. RTT spikes in the last 15 minutes are at least 50% and 10 ms above the median of the preceding 45 minutes (minimum 3 trend points)."));
                 if (!rows.length) {
                     panel.append(element("p", "", "No recent loss or qualifying RTT spikes in the available measurements."));
                     return panel;
                 }
                 function list(entries) {
-                    const items = element("ul", "", "");
-                    for (const { host, loss, peak, typical, spike, consecutive } of entries) {
-                        const item = element("li", "", "");
-                        const reasons = [];
-                        if (loss > 0) reasons.push(`peak loss ${lossPercentage(loss)}`);
-                        if (consecutive > 1) reasons.push(`loss in ${consecutive} consecutive trend intervals`);
-                        if (spike) reasons.push(`RTT ${latencyNumber.format(peak)} ms (baseline ${latencyNumber.format(typical)} ms)`);
-                        const current = host.state === "Collecting" && host.loss != null
-                            ? `latest loss ${lossPercentage(host.loss)}` : host.state;
-                        item.append(link(host.label, historyLink(host.id, end - seconds, end)),
-                            " · " + [...reasons, current].join(" · "), peerContext(host));
-                        items.append(item);
+                    const table = element("table", "attention-table", "");
+                    table.setAttribute("aria-label", "Affected peers over the last hour");
+                    const header = table.createTHead().insertRow();
+                    for (const label of ["Peer", "Latest loss", "Peak loss · 1h"]) {
+                        const cell = element("th", "", label);
+                        cell.scope = "col";
+                        header.append(cell);
                     }
-                    return items;
+                    const body = table.createTBody();
+                    for (const { host, loss, peak, typical, spike, consecutive } of entries) {
+                        const row = body.insertRow();
+                        const name = element("th", "", "");
+                        name.scope = "row";
+                        name.append(link(host.label, historyLink(host.id, end - seconds, end)), peerContext(host));
+                        if (consecutive > 1) name.append(element("small", "attention-note", `Loss in ${consecutive} consecutive trend intervals`));
+                        if (spike) name.append(element("small", "attention-note", `RTT peak ${latencyNumber.format(peak)} ms · baseline ${latencyNumber.format(typical)} ms`));
+                        row.append(name);
+                        const latest = row.insertCell();
+                        latest.dataset.state = category(host);
+                        latest.textContent = latest.dataset.state === "without-fresh-data" ? reachabilityLabel(host) : lossPercentage(host.loss);
+                        row.insertCell().textContent = loss == null ? "No data" : lossPercentage(loss);
+                    }
+                    return table;
                 }
                 panel.append(list(rows.slice(0, 5)));
                 if (rows.length > 5) {
@@ -524,6 +543,12 @@
                     more.addEventListener("toggle", () => { if (more.isConnected) showAllAttention = more.open; });
                     panel.append(more);
                 }
+                const method = element("details", "attention-method", "");
+                method.open = showRankingDetails;
+                method.append(element("summary", "", "How peers are ranked"), element("p", "dashboard-status",
+                    "Current loss ranks first, followed by current RTT spikes and recent issues. An RTT spike in the last 15 minutes is at least 50% and 10 ms above the median of the preceding 45 minutes (minimum 3 trend points)."));
+                method.addEventListener("toggle", () => { if (method.isConnected) showRankingDetails = method.open; });
+                panel.append(method);
                 return panel;
             }
 
@@ -670,8 +695,7 @@
                         }
                         row.append(target);
                         const state = category(host);
-                        const label = state === "degraded" ? "Degraded · packet loss" : state === "reachable" ? "Reachable" : state === "unreachable" ? "Unreachable" : host.state;
-                        const badge = element("span", "overview-host-status", label);
+                        const badge = element("span", "overview-host-status", reachabilityLabel(host));
                         badge.dataset.state = state;
                         const latency = element("span", "", host.latency == null ? "—" : `${latencyNumber.format(host.latency)} ms`);
                         const loss = element("span", "", host.loss == null ? "—" : lossPercentage(host.loss));
@@ -817,12 +841,14 @@
                         if (signal.aborted) return;
                         results.replaceChildren(next);
                     } else {
-                        const counts = element("nav", "overview-filters", "");
+                        const counts = element("nav", "overview-counts", "");
                         counts.setAttribute("aria-label", "Monitoring status counts");
-                        for (const [id, label] of statusFilters) {
-                            if (id === "all") continue;
+                        for (const id of ["unreachable", "degraded", "without-fresh-data", "reachable"]) {
                             const count = hosts.filter((host) => category(host) === id).length;
-                            counts.append(filterLink(id, `${count} ${label.toLowerCase()}`));
+                            const tile = filterLink(id, "");
+                            if (count) tile.dataset.state = id;
+                            tile.append(element("strong", "", String(count)), " ", element("span", "", statusFilters.get(id)));
+                            counts.append(tile);
                         }
                         const recent = Math.max(0, ...hosts.map((host) => host.last_measurement ?? 0));
                         const identity = [network_name, asn && `AS${asn}`].filter(Boolean).join(" · ");
@@ -1176,13 +1202,13 @@
                     const status = await response.json();
                     if (signal?.aborted) return;
                     document.dispatchEvent(new CustomEvent("smokeping-probe-step", { detail: status.step }));
-                    const state = status.state === "Collecting" && status.loss === 100 ? "Unreachable" : status.state;
-                    const signature = `${state}:${status.last_measurement}`;
+                    const label = category(status) === "without-fresh-data" ? reachabilityLabel(status)
+                        : `${reachabilityLabel(status)} · ${lossPercentage(status.loss)} packet loss`;
+                    const signature = `${label}:${status.last_measurement}:${status.timezone}`;
                     if (signature === previous) return;
                     previous = signature;
-                    const label = state === "Unreachable" ? "Unreachable · 100% packet loss" : state;
                     if (badge.textContent !== label) badge.textContent = label;
-                    badge.dataset.state = state;
+                    badge.dataset.state = reachabilityLabel(status);
                     last.replaceChildren();
                     if (status.last_measurement !== null) {
                         const date = new Date(status.last_measurement * 1000);
@@ -1191,7 +1217,7 @@
                         }).format(date);
                         const time = element("time", "", label);
                         time.dateTime = date.toISOString();
-                        last.append(" Last measurement ", time);
+                        last.append(" Last measurement ", time, ` (${status.timezone})`);
                     }
                 } catch {
                     if (!signal?.aborted && !previous) badge.textContent = "Collection status unavailable.";
@@ -1261,7 +1287,7 @@
             ? result.members.some(({ measurement }) => measurement?.series?.points.length)
             : Boolean(result?.series?.points.length);
 
-        function drawSeries(canvas, { start, end, timezone, series, members, markers, as_of, latest_measurement }) {
+        function drawSeries(canvas, { start, end, timezone, series, members, markers, as_of, latest_measurement, latency_metric, resolution }) {
             const width = canvas.clientWidth;
             const height = canvas.clientHeight;
             if (!width || !height) return;
@@ -1273,56 +1299,70 @@
             ctx.scale(density, density);
             const lines = members
                 ? members.flatMap(({ measurement }, index) => measurement?.series
-                    ? [{ series: measurement.series, color: memberColor(index) }] : [])
-                : [{ series, color: "#2355c7" }];
+                    ? [{ series: measurement.series, resolution: measurement.resolution, last: measurement.latest_measurement, color: memberColor(index) }] : [])
+                : [{ series, resolution, last: latest_measurement, color: "#2355c7" }];
             const maxLatency = lines.reduce((max, line) =>
-                Math.max(max, ...line.series.points.map(([, latency]) => latency ?? 0)), 0.1);
-            const magnitude = 10 ** Math.floor(Math.log10(maxLatency));
-            const latencyScale = Math.ceil(maxLatency / magnitude * 2) / 2 * magnitude;
+                Math.max(max, ...line.series.points.map(([, latency]) => latency ?? -1)), -1);
+            const latencyLimit = Math.max(0.1, maxLatency);
+            const magnitude = 10 ** Math.floor(Math.log10(latencyLimit));
+            const latencyScale = Math.ceil(latencyLimit / magnitude * 2) / 2 * magnitude;
+            const peakLoss = lines.reduce((max, line) =>
+                Math.max(max, ...line.series.points.map(([, , loss]) => loss ?? -1)), -1);
+            const lossScale = peakLoss > 0 ? [1, 5, 10, 25, 50, 100].find(tick => tick >= peakLoss) ?? 100 : 100;
             const number = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 3 });
             const date = new Intl.DateTimeFormat(undefined, end - start > 86400
                 ? { timeZone: timezone, month: "short", day: "numeric" }
                 : { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
             ctx.font = "12px system-ui";
             ctx.textBaseline = "middle";
-            const labels = [0, 1, 2, 3, 4].map((tick) => `${number.format(latencyScale * tick / 4)} ms`);
-            const left = Math.max(34, ...labels.map((label) => ctx.measureText(label).width + 9));
-            const right = width - 29;
-            const top = 10;
+            const latencyTicks = [0, latencyScale / 2, latencyScale];
+            const lossTicks = [0, lossScale / 2, lossScale];
+            const labels = [...latencyTicks.map(t => number.format(t) + " ms"), ...lossTicks.map(lossPercentage)];
+            const left = Math.max(34, ...labels.map(label => ctx.measureText(label).width + 9));
+            const right = width - 8;
+            const top = 28;
             const bottom = height - 28;
+            const latencyBottom = top + (bottom - top - 42) * .60;
+            const lossTop = latencyBottom + 42;
             plotBounds.set(canvas, { left, right });
             if (right <= left) return;
             const x = (at) => left + (right - left) * (at - start) / (end - start);
-            const y = (value, scale) => bottom - (bottom - top) * value / scale;
-            const boundary = (data, index) => Math.min(latest_measurement ?? end, end, Math.max(start, data.origin + index * data.step));
+            const latencyY = value => latencyBottom - (latencyBottom - top) * value / latencyScale;
+            const lossY = value => bottom - (bottom - lossTop) * value / lossScale;
+            const boundary = (line, index) => Math.min(line.last ?? end, end, Math.max(start, line.series.origin + index * line.series.step));
 
             if (markers && as_of < end) {
                 const from = x(Math.max(start, as_of));
                 ctx.fillStyle = "#e7edf4";
-                ctx.fillRect(from, top, right - from, bottom - top);
+                ctx.fillRect(from, top, right - from, latencyBottom - top);
+                ctx.fillRect(from, lossTop, right - from, bottom - lossTop);
             }
-            ctx.fillStyle = "#fff1df";
-            for (const { series: data } of lines) {
-                for (const [index, , loss] of data.points) {
-                    if (loss > 0) {
-                        const from = x(boundary(data, index));
-                        ctx.fillRect(from, top, x(boundary(data, index + 1)) - from, bottom - top);
-                    }
+            function axis(title, ticks, y, format, hasValues) {
+                ctx.font = "600 13px system-ui";
+                ctx.fillStyle = "#18223a";
+                ctx.textAlign = "left";
+                ctx.fillText(title, left, y(ticks.at(-1)) - 16);
+                ctx.font = "12px system-ui";
+                if (!hasValues) {
+                    ctx.fillStyle = "#526078";
+                    ctx.textAlign = "center";
+                    ctx.fillText(as_of <= start ? "Awaiting samples" : "No measurements", (left + right) / 2, y(ticks[1]));
+                    return;
+                }
+                ctx.textAlign = "right";
+                for (const tick of ticks) {
+                    ctx.strokeStyle = "#dce3ee";
+                    ctx.beginPath();
+                    ctx.moveTo(left, y(tick));
+                    ctx.lineTo(right, y(tick));
+                    ctx.stroke();
+                    ctx.fillStyle = "#526078";
+                    ctx.fillText(format(tick), left - 6, y(tick));
                 }
             }
-            labels.forEach((label, tick) => {
-                const lineY = y(tick, labels.length - 1);
-                ctx.strokeStyle = "#dce3ee";
-                ctx.beginPath();
-                ctx.moveTo(left, lineY);
-                ctx.lineTo(right, lineY);
-                ctx.stroke();
-                ctx.fillStyle = "#526078";
-                ctx.textAlign = "right";
-                ctx.fillText(label, left - 6, lineY);
-                ctx.textAlign = "left";
-                ctx.fillText(tick * 25, right + 4, lineY);
-            });
+            axis(latencyLabels[latency_metric] ?? latencyLabels.median, latencyTicks, latencyY, t => number.format(t) + " ms", maxLatency >= 0);
+            const groupedLoss = lines.some(line => line.series.step > line.resolution);
+            axis(groupedLoss ? "Peak loss per plotted interval" : "Packet loss", lossTicks, lossY, lossPercentage, peakLoss >= 0);
             const tickCount = width >= 560 ? 4 : width >= 300 ? 3 : 2;
             ctx.textAlign = "center";
             for (let i = 0; i <= tickCount; i++) {
@@ -1332,54 +1372,40 @@
                 ctx.fillText(label, Math.min(width - margin, Math.max(margin, x(at))), bottom + 16);
             }
 
-            const gradient = ctx.createLinearGradient(0, top, 0, bottom);
-            gradient.addColorStop(0, "#b9cdf9");
-            gradient.addColorStop(1, "#eff4fe");
-            function plot(data, field, scale, color, fill) {
-                const segments = [];
-                let segment = [];
-                let previous = -2;
-                for (const point of data.points) {
+            function plot(line, field, y, color) {
+                const path = new Path2D();
+                let previous;
+                for (const point of line.series.points) {
                     const [index] = point;
-                    if (index !== previous + 1 || point[field] === null) {
-                        if (segment.length) segments.push(segment);
-                        segment = [];
+                    if (point[field] == null) continue;
+                    const at = x(boundary(line, index + 1));
+                    const level = y(point[field]);
+                    const adjacent = index === previous + 1;
+                    if (field === 2) {
+                        const from = x(boundary(line, index));
+                        if (adjacent) path.lineTo(from, level);
+                        else path.moveTo(from, level);
+                        path.lineTo(at, level);
+                    } else if (adjacent) {
+                        path.lineTo(at, level);
+                    } else {
+                        path.moveTo(at, level);
+                        ctx.beginPath();
+                        ctx.fillStyle = color;
+                        ctx.arc(at, level, 2, 0, Math.PI * 2);
+                        ctx.fill();
                     }
-                    if (point[field] !== null) segment.push([x(boundary(data, index + 1)), y(point[field], scale)]);
                     previous = index;
                 }
-                if (segment.length) segments.push(segment);
-                for (const run of segments) {
-                    const [firstX, firstY] = run[0];
-                    if (run.length === 1) {
-                        ctx.fillStyle = color;
-                        ctx.beginPath();
-                        ctx.arc(firstX, firstY, 2.6, 0, Math.PI * 2);
-                        ctx.fill();
-                        continue;
-                    }
-                    const path = new Path2D();
-                    path.moveTo(firstX, firstY);
-                    for (const [nextX, nextY] of run.slice(1)) path.lineTo(nextX, nextY);
-                    if (fill) {
-                        const area = new Path2D(path);
-                        area.lineTo(run.at(-1)[0], bottom);
-                        area.lineTo(firstX, bottom);
-                        area.closePath();
-                        ctx.fillStyle = gradient;
-                        ctx.fill(area);
-                    }
-                    ctx.strokeStyle = color;
-                    ctx.lineWidth = 2;
-                    ctx.setLineDash(field === 1 ? [] : [5, 4]);
-                    ctx.stroke(path);
-                }
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                ctx.stroke(path);
             }
-            for (const { series: data, color } of lines) {
-                plot(data, 1, latencyScale, color, !members);
-                plot(data, 2, 100, members ? color : "#a54d10", false);
+            for (const line of lines) {
+                plot(line, 1, latencyY, line.color);
+                plot(line, 2, lossY, members ? line.color : "#a54d10");
             }
-            if (markers && as_of < end) {
+            if (markers && as_of > start && as_of < end && maxLatency >= 0) {
                 const from = x(Math.max(start, as_of));
                 const label = "Awaiting samples";
                 if (right - from > ctx.measureText(label).width + 12) {
@@ -1394,6 +1420,8 @@
                 ctx.setLineDash(marker.latest ? [3, 3] : []);
                 ctx.beginPath();
                 ctx.moveTo(x(marker.at), top);
+                ctx.lineTo(x(marker.at), latencyBottom);
+                ctx.moveTo(x(marker.at), lossTop);
                 ctx.lineTo(x(marker.at), bottom);
                 ctx.stroke();
             }
@@ -1414,14 +1442,7 @@
 
         function setupSeries(container, openRange) {
             const figure = element("figure", "measurement-plot", "");
-            const legend = element("figcaption", "measurement-legend", "");
-            const latencyKey = element("span", "plot-latency", "");
-            const lossKey = element("span", "plot-loss", "Packet loss (%)");
-            legend.append(
-                latencyKey,
-                lossKey,
-                element("span", "plot-window", "Measured loss"),
-            );
+            const legend = element("figcaption", "plot-description", "");
             const canvas = element("canvas", "", "");
             canvas.setAttribute("aria-hidden", "true");
             const annotations = element("div", "measurement-annotations", "");
@@ -1452,11 +1473,10 @@
                     chartResize.unobserve(canvas);
                     chartData.delete(canvas);
                 } else {
-                    legend.classList.toggle("aggregate-legend", Boolean(result.members));
-                    latencyKey.textContent = `${latencyLabels[result.latency_metric] ?? latencyLabels.median} (ms)`;
                     const data = result.members ? result.members.map(({ measurement }) => measurement) : [result];
-                    lossKey.textContent = data.some((member) => member?.series?.step > member?.resolution)
-                        ? "Peak packet loss (%)" : "Packet loss (%)";
+                    const loss = data.some(member => member?.series?.step > member?.resolution)
+                        ? "peak packet loss per plotted interval" : "packet loss";
+                    legend.textContent = `${latencyLabels[result.latency_metric] ?? latencyLabels.median} in milliseconds and ${loss} in percent on a shared timeline.`;
                     chartData.set(canvas, result);
                     chartResize.observe(canvas);
                     drawSeries(canvas, result);
@@ -1575,7 +1595,7 @@
             const range = element("p", "measurement-range", "");
             const stats = element("dl", "measurement-stats", "");
             const latencyTitle = element("dt", "", "");
-            const values = [latencyTitle, element("dt", "", "Average packet loss")].map((label) => {
+            const values = [latencyTitle, element("dt", "", "Average packet loss"), element("dt", "", "Peak interval loss")].map((label) => {
                 const metric = element("div", "", "");
                 const value = element("dd", "", "");
                 metric.append(label, value);
@@ -1642,27 +1662,26 @@
                     const metric = latencyLabels[result.latency_metric] ?? latencyLabels.median;
                     const latencyLabel = `Average ${metric[0].toLowerCase() + metric.slice(1)}`;
                     if (latencyTitle.textContent !== latencyLabel) latencyTitle.textContent = latencyLabel;
-                    const coverage = (value, count, samples, resolution) => {
-                        if (result.markers) samples = Math.max(0, Math.floor(Math.min(result.end, result.as_of) / resolution)
-                            - Math.floor(result.start / resolution));
-                        if (!samples) return result.markers ? "No elapsed archive intervals" : "No completed intervals";
-                        const intervals = `${number.format(count)} of ${number.format(samples)} ${result.markers ? "elapsed intervals" : "intervals"}`;
-                        return value === null ? `No measurements · ${intervals}` : `${value} across ${intervals}`;
-                    };
-                    const statsFor = (data) => [
-                        coverage(data.latency_ms === null ? null : `${latencyNumber.format(data.latency_ms)} ms`,
-                            data.latency_intervals, data.samples, data.resolution),
-                        coverage(data.loss_percent === null ? null : lossPercentage(data.loss_percent),
-                            data.loss_intervals, data.samples, data.resolution),
-                    ];
                     const aggregate = Boolean(result.members);
                     stats.hidden = interval.hidden = aggregate;
                     if (!aggregate) {
-                        statsFor(result).forEach((value, index) => {
+                        const statsForRange = [
+                            result.latency_ms == null ? "No measurements" : `${latencyNumber.format(result.latency_ms)} ms`,
+                            result.loss_percent == null ? "No measurements" : lossPercentage(result.loss_percent),
+                            result.peak_loss_percent == null ? "No measurements" : lossPercentage(result.peak_loss_percent),
+                        ];
+                        statsForRange.forEach((value, index) => {
                             if (values[index].textContent !== value) values[index].textContent = value;
                         });
-                        const cadence = `Archive interval ${number.format(result.resolution / 60)} min`;
-                        if (interval.textContent !== cadence) interval.textContent = cadence;
+                        const elapsed = result.markers ? Math.max(0, Math.floor(Math.min(result.end, result.as_of) / result.resolution)
+                            - Math.floor(result.start / result.resolution)) : result.samples;
+                        const coverage = count => `${number.format(count)} of ${number.format(elapsed)} ${result.markers ? "elapsed intervals" : "intervals"}`;
+                        const cadence = result.resolution < 60 ? `${number.format(result.resolution)} s` : `${number.format(result.resolution / 60)} min`;
+                        let detail = result.markers ? "No elapsed archive intervals" : "No completed intervals";
+                        if (elapsed) detail = result.latency_intervals === result.loss_intervals
+                            ? `Coverage ${coverage(result.loss_intervals)}`
+                            : `Latency coverage ${coverage(result.latency_intervals)} · Loss coverage ${coverage(result.loss_intervals)}`;
+                        interval.textContent = `${detail} · Archive interval ${cadence}`;
                     }
                     const fallback = selected.metric && selected.metric !== (result.latency_metric ?? "median");
                     chartNote.hidden = !fallback;
