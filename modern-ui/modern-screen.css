@@ -491,7 +491,6 @@ textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
 .trace-history { margin: 12px 0; }
 .trace-muted { color: var(--muted); font-size: .875rem; }
 .trace-muted:empty { display: none; }
-.trace-inspection h3 { margin-bottom: 0; }
 .trace-table { overflow-x: auto; }
 .trace-table table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .trace-table th, .trace-table td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; }
@@ -702,18 +701,14 @@ textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
 .trace-history { display: block; }
 .trace-timeline { list-style: none; padding: 0; margin: 12px 0; }
 .trace-timeline > li + li { margin-top: 8px; }
-.trace-route-group { border: 1px solid var(--line); border-radius: 8px; }
-.trace-route-group > summary, .trace-check-entry > summary {
-    min-height: 44px;
-    box-sizing: border-box;
-    padding: 10px 12px;
-    cursor: pointer;
+.trace-period {
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
     overflow-wrap: anywhere;
 }
-.trace-route-group > summary { font-weight: 650; }
-.trace-route-checks { padding: 0 12px 8px; }
-.trace-check-entry { border-top: 1px solid var(--line); }
-.trace-inspection { padding: 0 8px 12px; }
+.trace-period-time { font-variant-numeric: tabular-nums; }
+.trace-period > p { margin: 3px 0 0; }
 .trace-latest { margin-bottom: 16px; }
 .trace-outcome { margin: 0; font-size: 1.2rem; line-height: 1.3; }
 .trace-outcome[data-status="reached"] { color: #176345; }
@@ -761,7 +756,7 @@ textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
 .trace-hops :is(.trace-network-tag, .trace-prefix) { display: inline; margin-inline-start: .5em; }
 .trace-history > h3 { margin: 20px 0 6px; font-size: 1rem; }
 .trace-change-summary {
-    margin: 4px 0 12px 12px;
+    margin: 10px 0 0;
     padding: 5px 10px;
     border-inline-start: 3px solid #aa691d;
     font-size: .875rem;
@@ -769,7 +764,6 @@ textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
 }
 @media (max-width: 640px) {
     .trace-body { padding-inline: 12px; }
-    .trace-route-checks, .trace-inspection { padding-inline: 4px; }
     .trace-hops th, .trace-hops td { padding-inline: 4px; }
     .trace-hops thead th:last-child { width: 9ch; }
 }

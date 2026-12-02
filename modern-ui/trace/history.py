@@ -8,9 +8,10 @@ import sqlite3
 import subprocess
 import sys
 import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from itertools import zip_longest
+from itertools import groupby, zip_longest
 from pathlib import Path
 from threading import Thread
 from urllib.parse import parse_qs
@@ -26,6 +27,7 @@ HOP = re.compile(r"^\s*(\d+)\s+(\S+)(?:\s+([\d.]+)\s+ms)?(.*)$")
 DESTINATION = re.compile(r"^traceroute to (?:\S+ \(([^)]+)\)|(\S+))")
 COLLECTOR = "SmokePing container"
 HISTORY_PAGE = 50
+PERIOD_PAGE = 20
 OVERVIEW_CHECK_LIMIT = 2000
 INCIDENT_WINDOW = 900
 MANUAL_QUEUE_LIMIT = 8
@@ -410,14 +412,81 @@ def decode_check(row):
     return dict(row) | {"hops": json.loads(row["hops"] or "[]"), "timings": json.loads(row["timings"])}
 
 
-def history(connection, target, before, change=None):
+def observed_hop_changes(known, replies, old_end, new_end):
+    changes = []
+    for position in sorted(known.keys() | replies.keys()):
+        old, new = known.get(position), replies.get(position)
+        replaced = old and new and old != new
+        shortened = old and new_end and position > new_end
+        extended = new and old_end and position > old_end
+        if replaced or shortened or extended:
+            changes.append([position, old, new])
+    return changes
+
+
+def route_periods(connection, target, newest_id):
+    """Summarize consecutive observations, retaining known replies through intermittent silence."""
+    routes = {row["id"]: (row["destination"], json.loads(row["hops"])) for row in connection.execute(
+        "SELECT id, destination, hops FROM routes WHERE target = ?", (target,))}
+    checks = connection.execute(
+        "SELECT id, at, route_id, status FROM checks WHERE target = ? AND id <= ? ORDER BY id",
+        (target, newest_id))
+    periods = deque(maxlen=PERIOD_PAGE + 1)
+    known = {}
+    destination = end_hop = previous_hops = None
+    previous_at = earliest = None
+    for (route, status), batch in groupby(checks, lambda row: (row["route_id"], row["status"])):
+        first = last = next(batch)
+        count = 1
+        for last in batch:
+            count += 1
+        if earliest is None:
+            earliest = first["id"]
+        address, hops = routes.get(route, (None, []))
+        replies = {i: ip for i, ip in enumerate(hops, 1) if ip}
+        end = hops.index(address) + 1 if status == "reached" and address and address in hops else None
+        differences = observed_hop_changes(known, replies, end_hop, end)
+        new_destination = bool(replies and destination_changed(destination, address))
+        unseen = not replies
+        if not periods or differences or new_destination or unseen != periods[-1]["unobserved"]:
+            period = {"id": first["id"], "start": first["at"], "end": last["at"], "count": 0,
+                      "unobserved": unseen, "partial": 0}
+            if differences or new_destination:
+                period["hops"] = differences
+                if new_destination:
+                    period["destination"] = [destination, address]
+                # The comparison endpoint uses the preceding recorded trace. Offer it only
+                # when that pair contains the same evidence as the accumulated observations.
+                raw_changes = [[p, old, new] for p, (old, new) in
+                               enumerate(zip_longest(previous_hops or [], hops), 1) if old != new]
+                if previous_hops and raw_changes == differences:
+                    period["compare_at"] = previous_at
+                known, destination, end_hop = {}, None, None
+            periods.append(period)
+        period = periods[-1]
+        period["count"] += count
+        period["end"] = last["at"]
+        if not unseen:
+            if status != "reached" or any(ip is None for ip in hops):
+                period["partial"] += count
+            known.update(replies)
+            destination = address or destination
+            end_hop = end or end_hop
+        previous_hops, previous_at = hops, last["at"]
+    page = list(reversed(periods))[:PERIOD_PAGE]
+    return {"periods": page, "next": page[-1]["id"] if len(periods) > PERIOD_PAGE else None,
+            "earliest": earliest}
+
+
+def history(connection, target, before, change=None, periods=False):
+    limit = 1 if periods else HISTORY_PAGE
     rows = connection.execute(
         "SELECT checks.id, at, route_id, status, address, destination, hops, timings "
         "FROM checks LEFT JOIN routes ON routes.id = checks.route_id "
         "WHERE checks.target = ? AND checks.id < ? ORDER BY checks.id DESC LIMIT ?",
-        (target, before, HISTORY_PAGE + 1),
+        (target, before, limit if periods else limit + 1),
     ).fetchall()
-    checks = [decode_check(row) for row in rows[:HISTORY_PAGE]]
+    checks = [decode_check(row) for row in rows[:limit]]
     comparison = route_comparison(connection, target, change) if change is not None else None
     active = active_settings()
     lookup_checks = checks + ([comparison["previous"], comparison["current"]] if comparison else [])
@@ -428,7 +497,8 @@ def history(connection, target, before, change=None):
         "checks": checks,
         **({"comparison": comparison} if change is not None else {}),
         **enrichment_data,
-        "next": checks[-1]["id"] if len(rows) > HISTORY_PAGE else None,
+        **(route_periods(connection, target, checks[0]["id"] if checks else 0) if periods else
+           {"next": checks[-1]["id"] if len(rows) > limit else None}),
         "queued": connection.execute("SELECT 1 FROM requests WHERE target = ?", (target,)).fetchone() is not None,
     }
 
@@ -486,7 +556,8 @@ def cgi_main():
             change = int(args["change"][0]) if method == "GET" and "change" in args else None
             if change is not None and not 0 < change < 2**63:
                 raise ValueError("Invalid check id.")
-            respond("202 Accepted" if method == "POST" else "200 OK", history(connection, target, before, change))
+            periods = args.get("view") == ["periods"]
+            respond("202 Accepted" if method == "POST" else "200 OK", history(connection, target, before, change, periods))
     except AccessError as error:
         respond(error.status, {"error": str(error)})
     except ValueError:
