@@ -429,7 +429,8 @@
             if (!filter) section.append(element("h2", "", "Monitoring status"));
             const search = navigation.targetSearchForm("overview-filter");
             search.className = "overview-search";
-            navigation.setupTargetSearch(search.elements.filter, viewSignal, memberIds);
+            const searchIds = memberIds && new Set(memberIds);
+            navigation.setupTargetSearch(search.elements.filter, viewSignal, searchIds);
             section.append(search, status, results);
             let showAllAttention = false;
             let showRankingDetails = false;
@@ -823,6 +824,12 @@
                     const { hosts, incidents, timezone, trend_end, trend_seconds, network_name, asn, probe_location } =
                         await monitoring(new URLSearchParams({ overview: filter ? "targets" : "1", ...(group && { group: group.id }) }), signal);
                     if (signal.aborted || results.contains(document.activeElement)) return;
+                    if (searchIds) {
+                        searchIds.clear();
+                        for (const id of memberIds) searchIds.add(id);
+                        for (const host of hosts) searchIds.add(host.id);
+                        if (document.activeElement === search.elements.filter) search.elements.filter.dispatchEvent(new Event("input"));
+                    }
                     const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: timezone });
                     hosts.sort((first, second) => first.label.localeCompare(second.label));
                     if (filter) {
@@ -833,9 +840,9 @@
                         const content = matches.length ? hostTable(matches, date, trend_end, trend_seconds)
                             : element("p", "", "No targets match this status.");
                         results.replaceChildren(link(group ? "Back to group overview" : "Back to Overview", group ? groupUrl(group.id) : targetUrl()), tabs, content);
-                    } else if (!hosts.length) {
+                    } else if (!hosts.length && !group) {
                         const next = element("p", "", "No monitored hosts yet. ");
-                        if (!group && await window.SmokePingAccess === "operator") {
+                        if (await window.SmokePingAccess === "operator") {
                             next.append(link("Add your first host", "/smokeping/admin/targets.html?view=hosts&add=1"));
                         }
                         if (signal.aborted) return;
@@ -855,7 +862,8 @@
                         const context = [];
                         if (identity) context.push(element("h3", "overview-network", identity));
                         if (probe_location) context.push(element("p", "dashboard-status", `Probe location · ${probe_location}`));
-                        const freshness = element("p", "dashboard-status", "Waiting for the first measurement.");
+                        const freshness = element("p", "dashboard-status", hosts.length
+                            ? "Waiting for the first measurement." : "No monitored hosts in this group.");
                         if (recent) {
                             ageAtRefresh = trend_end - recent;
                             refreshedAt = Date.now();
@@ -864,8 +872,9 @@
                             stamp.dateTime = new Date(recent * 1000).toISOString();
                             freshness.replaceChildren("Latest measurement ", age, " · ", stamp, ` (${timezone})`);
                         }
-                        results.replaceChildren(...context, counts, freshness, attentionPanel(hosts, trend_end, trend_seconds), incidentList(incidents, hosts, date, trend_end, probe_location || network_name, timezone), filterLink("all", "Browse targets"),
-                            hostTable(hosts, date, trend_end, trend_seconds));
+                        results.replaceChildren(...context, counts, freshness, attentionPanel(hosts, trend_end, trend_seconds),
+                            incidentList(incidents, hosts, date, trend_end, probe_location || network_name, timezone), filterLink("all", "Browse targets"));
+                        if (hosts.length) results.append(hostTable(hosts, date, trend_end, trend_seconds));
                     }
                     status.textContent = "";
                 } catch {
@@ -1247,6 +1256,11 @@
             }
             const subgroups = catalog.groups.filter((entry) => entry.parent === id);
             const hosts = catalog.hosts.filter((host) => host.groups.includes(id));
+            const overview = element("section", "dashboard-overview", "");
+            main.append(overview);
+            const filter = pageParams.get("status");
+            setupOverview(overview, statusFilters.has(filter) ? filter : null, group,
+                new Set(hosts.flatMap(host => [host.id, host.archive_id || host.id])));
             if (subgroups.length) {
                 const list = element("ul", "group-subgroups", "");
                 for (const child of subgroups) {
@@ -1259,11 +1273,6 @@
                 main.append(element("h2", "", "Subgroups"), list);
             }
 
-            const overview = element("section", "dashboard-overview", "");
-            main.append(overview);
-            const filter = pageParams.get("status");
-            setupOverview(overview, statusFilters.has(filter) ? filter : null, group,
-                new Set(hosts.flatMap(host => [host.id, host.archive_id || host.id])));
             const aggregates = hosts.filter(host => !host.address);
             if (!aggregates.length) return;
             main.append(element("h2", "", "Aggregate graphs"));
@@ -1279,8 +1288,28 @@
             main.append(list);
         }
 
-        const memberColors = ["#2355c7", "#a3346a", "#087267", "#964c09", "#6944a0", "#176780", "#58631a", "#ac342e"];
-        const memberColor = (index) => memberColors[index] ?? `hsl(${Math.round(index * 137.508) % 360} 68% 34%)`;
+        const memberColors = ["#0068a0", "#ba4600", "#00765a", "#883c88", "#846000", "#bd3978", "#404b58", "#287c93"];
+        const memberDashes = [[], [9, 3], [2, 3], [9, 3, 2, 3], [5, 3], [12, 4], [2, 3, 5, 3]];
+        function memberStroke(index) {
+            return { color: memberColors[index % memberColors.length], dash: memberDashes[index % memberDashes.length] };
+        }
+
+        function memberSwatch(index) {
+            const { color, dash } = memberStroke(index);
+            const ns = "http://www.w3.org/2000/svg";
+            const swatch = document.createElementNS(ns, "svg");
+            swatch.setAttribute("class", "member-swatch");
+            swatch.setAttribute("viewBox", "0 0 38 10");
+            swatch.setAttribute("aria-hidden", "true");
+            const path = document.createElementNS(ns, "path");
+            path.setAttribute("d", "M1 5h36");
+            path.setAttribute("stroke", color);
+            path.setAttribute("stroke-width", "2.5");
+            if (dash.length) path.setAttribute("stroke-dasharray", dash.join(" "));
+            swatch.append(path);
+            return swatch;
+        }
+        let peerLegendCount = 0;
         const plotBounds = new WeakMap();
         const rangeDrags = new WeakMap();
         const hasMeasurements = (result) => result?.members
@@ -1298,8 +1327,8 @@
             if (!ctx) return;
             ctx.scale(density, density);
             const lines = members
-                ? members.flatMap(({ measurement }, index) => measurement?.series
-                    ? [{ series: measurement.series, resolution: measurement.resolution, last: measurement.latest_measurement, color: memberColor(index) }] : [])
+                ? members.flatMap(({ id, measurement }, index) => measurement?.series && (!canvas.dataset.peer || id === canvas.dataset.peer)
+                    ? [{ series: measurement.series, resolution: measurement.resolution, last: measurement.latest_measurement, ...memberStroke(index) }] : [])
                 : [{ series, resolution, last: latest_measurement, color: "#2355c7" }];
             const maxLatency = lines.reduce((max, line) =>
                 Math.max(max, ...line.series.points.map(([, latency]) => latency ?? -1)), -1);
@@ -1399,6 +1428,7 @@
                 }
                 ctx.strokeStyle = color;
                 ctx.lineWidth = 2;
+                ctx.setLineDash(line.dash ?? []);
                 ctx.stroke(path);
             }
             for (const line of lines) {
@@ -1440,6 +1470,56 @@
         });
         viewSignal.addEventListener("abort", () => chartResize.disconnect(), { once: true });
 
+        function setupPeerLegend(canvas) {
+            const field = element("fieldset", "peer-legend", "");
+            const title = element("legend", "", "Show on chart");
+            const options = element("div", "peer-options", "");
+            field.append(title, options);
+            canvas.before(field);
+            field.hidden = true;
+            const name = "chart-peer-" + ++peerLegendCount;
+            let signature;
+            field.addEventListener("change", event => {
+                canvas.dataset.peer = event.target.value;
+                const result = chartData.get(canvas);
+                if (result) drawSeries(canvas, result);
+            });
+            return members => {
+                field.hidden = !members?.length;
+                if (field.hidden) {
+                    delete canvas.dataset.peer;
+                    signature = undefined;
+                    return;
+                }
+                const keys = JSON.stringify(members.map(({ id, label }) => [id, label]));
+                if (keys === signature) return;
+                signature = keys;
+                if (!members.some(({ id }) => id === canvas.dataset.peer)) delete canvas.dataset.peer;
+                const parts = members.map(({ label }) => /^(.*) \(([^()]+)\)$/.exec(label));
+                const commonName = parts.every(part => part && part[1] === parts[0][1]);
+                title.textContent = commonName ? "Show on chart · " + parts[0][1] : "Show on chart";
+                const peerOption = (value, fullName, text, swatch) => {
+                    const label = element("label", "", "");
+                    const radio = element("input", "", "");
+                    radio.type = "radio";
+                    radio.name = name;
+                    radio.value = value;
+                    radio.checked = value === (canvas.dataset.peer || "");
+                    radio.setAttribute("aria-label", fullName);
+                    label.title = fullName;
+                    label.append(radio);
+                    if (swatch) label.append(swatch);
+                    label.append(element("span", "", text));
+                    return label;
+                };
+                options.replaceChildren(peerOption("", "All peers", "All peers"), ...members.map(({id, label}, index) => {
+                    const duplicate = members.some((peer, i) => i !== index && peer.label === label);
+                    const fullName = duplicate ? id : label;
+                    return peerOption(id, fullName, !duplicate && commonName ? parts[index][2] : fullName, memberSwatch(index));
+                }));
+            };
+        }
+
         function setupSeries(container, openRange) {
             const figure = element("figure", "measurement-plot", "");
             const legend = element("figcaption", "plot-description", "");
@@ -1447,6 +1527,7 @@
             canvas.setAttribute("aria-hidden", "true");
             const annotations = element("div", "measurement-annotations", "");
             figure.append(legend, canvas, annotations);
+            const showPeerLegend = setupPeerLegend(canvas);
             figure.hidden = true;
             container.append(figure);
             if (openRange) {
@@ -1473,6 +1554,7 @@
                     chartResize.unobserve(canvas);
                     chartData.delete(canvas);
                 } else {
+                    showPeerLegend(result.members);
                     const data = result.members ? result.members.map(({ measurement }) => measurement) : [result];
                     const loss = data.some(member => member?.series?.step > member?.resolution)
                         ? "peak packet loss per plotted interval" : "packet loss";
@@ -1551,7 +1633,7 @@
                 const rows = members.map(({ label, measurement }, index) => {
                     const row = element("li", "", "");
                     const host = element("strong", "measurement-member-key", label);
-                    host.style.setProperty("--member-color", memberColor(index));
+                    host.prepend(memberSwatch(index));
                     row.append(host);
                     if (!measurement) {
                         row.append(element("span", "measurement-member-coverage", "No archive available"));

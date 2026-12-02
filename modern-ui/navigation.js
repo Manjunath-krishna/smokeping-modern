@@ -335,6 +335,7 @@
                 if (address) lookup = targets.filter(target => target.address.includes(":") && canonical(target.address) === address)
                     .map(target => ({ ...target, address: rawQuery }));
             }
+            if (memberIds) lookup = lookup.filter(target => memberIds.has(target.id));
             matches = lookup.map((target) => ({ target, score: matchScore(query, rawQuery, target) }))
                 .filter(({ score }) => Number.isFinite(score))
                 .sort((a, b) => a.score - b.score ||
@@ -362,10 +363,7 @@
             select(0);
         }
         async function getTargets() {
-            if (!targets) {
-                const all = await loadTargets().catch(() => undefined);
-                targets = memberIds ? all?.filter(target => memberIds.has(target.id)) : all;
-            }
+            if (!targets) targets = await loadTargets().catch(() => undefined);
         }
         async function suggest() {
             if (!normalize(input.value)) {

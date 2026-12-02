@@ -891,6 +891,32 @@ textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
     clip-path: inset(50%);
 }
 .measurement-plot canvas { display: block; width: 100%; height: clamp(255px, 35vw, 350px); }
+.peer-legend { min-width: 0; margin: 0 0 .75rem; padding: 0; border: 0; }
+.peer-legend legend { margin-bottom: .3rem; padding: 0; color: var(--muted); font-size: .875rem; font-weight: 650; }
+.peer-options { display: flex; flex-wrap: wrap; gap: .35rem; }
+.peer-options label {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    min-height: 36px;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: .25rem .55rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--ink);
+    font-size: .8125rem;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+.peer-options span { overflow-wrap: anywhere; }
+.peer-options input { margin: 0; accent-color: var(--accent); }
+.peer-options label:has(:checked) { background: #eef3ff; border-color: var(--accent); font-weight: 650; }
+.peer-options label:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.member-swatch { flex: none; width: 38px; height: 10px; }
+@media (pointer: coarse) {
+    .peer-options label { min-height: 44px; }
+}
 .measurement-members {
     container-type: inline-size;
     padding: 0 clamp(12px, 2vw, 22px) 16px;
@@ -914,14 +940,7 @@ textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
     line-height: 1.35;
     overflow-wrap: anywhere;
 }
-.measurement-member-key::before {
-    content: "";
-    flex: 0 0 14px;
-    height: 3px;
-    margin-block-start: .55em;
-    border-radius: 2px;
-    background: var(--member-color);
-}
+.measurement-member-key .member-swatch { margin-block-start: .32em; }
 .measurement-member-metrics {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
