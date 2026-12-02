@@ -1,4 +1,4 @@
-function mountTraceHistory(viewSignal, openTrace = false) {
+function mountTraceHistory(viewSignal, openTrace = true) {
     const main = document.querySelector(".main");
     const params = new URLSearchParams(location.search.slice(1).replaceAll(";", "&"));
     const target = params.get("target");
@@ -14,7 +14,11 @@ function mountTraceHistory(viewSignal, openTrace = false) {
 
     const panel = element("details", "", "trace-panel");
     panel.id = "traceroute-history";
-    const summary = element("summary", "Traceroute history");
+    const summary = element("summary", "Latest traceroute");
+    const configuredTarget = main.querySelector("[data-trace-ready]")?.dataset.traceTarget || target;
+    const latest = element("section", "", "trace-latest");
+    latest.setAttribute("aria-label", "Latest traceroute");
+    latest.hidden = true;
     const body = element("div", "", "trace-body");
     const controls = element("div", "", "trace-controls");
     const collector = element("p", "", "trace-muted");
@@ -28,7 +32,7 @@ function mountTraceHistory(viewSignal, openTrace = false) {
     endpoint.searchParams.set("target", target);
     const statusText = {
         reached: "Reached destination",
-        partial: "Destination not reached",
+        partial: "Destination did not reply",
         failed: "Trace failed",
     };
     const timestampOptions = {
@@ -36,7 +40,25 @@ function mountTraceHistory(viewSignal, openTrace = false) {
         second: "2-digit", timeZoneName: "shortOffset",
     };
     let dateFormat = new Intl.DateTimeFormat(undefined, timestampOptions);
+    let rangeFormat = new Intl.DateTimeFormat(undefined, { ...timestampOptions, second: undefined });
     const timeLabel = (at) => dateFormat.format(new Date(at * 1000));
+    function historyPeriod(start, end) {
+        const first = new Date(start * 1000);
+        if (start === end) return rangeFormat.format(first);
+        const last = new Date(end * 1000);
+        const zone = date => rangeFormat.formatToParts(date).find(part => part.type === "timeZoneName")?.value;
+        const lastZone = zone(last);
+        if (zone(first) !== lastZone) return `${rangeFormat.format(first)} – ${rangeFormat.format(last)}`;
+        const parts = rangeFormat.formatRangeToParts(first, last);
+        const range = parts.map(part => part.value).join("");
+        return parts.some(part => part.type === "timeZoneName") ? range : `${range} ${lastZone}`;
+    }
+    function outcome(check) {
+        if (check.status === "partial" && check.destination && check.hops.includes(check.destination)) {
+            return "Destination returned an error";
+        }
+        return statusText[check.status] ?? "Result unavailable";
+    }
     let checks = [];
     let networks = {};
     let networkSources = {};
@@ -46,6 +68,7 @@ function mountTraceHistory(viewSignal, openTrace = false) {
     const entries = new Map();
     let pendingPoll;
     let busy = false;
+    let displayedLatest = "";
 
     function button(text, action) {
         const node = element("button", text, "dashboard-action");
@@ -62,10 +85,8 @@ function mountTraceHistory(viewSignal, openTrace = false) {
     const refresh = button("Refresh history", () => load());
     const older = button("Load older checks", () => load("GET", cursor));
     older.hidden = true;
-    const latest = button("Latest", () => openLatest(true));
-    latest.disabled = true;
-    controls.append(latest, run, refresh);
-    body.append(collector, comparison, controls, status, history, older, sources);
+    controls.append(run, refresh);
+    body.append(comparison, latest, controls, status, history, older, collector, sources);
     panel.append(summary, body);
     main.append(panel);
 
@@ -182,7 +203,7 @@ function mountTraceHistory(viewSignal, openTrace = false) {
         const source = networkSources[address];
         const label = networks[address];
         if (ix && source !== "PeeringDB interface") {
-            network.textContent = "Participant unknown";
+            network.textContent = "Participant unverified";
             if (label && source) network.append(element("small", `${source} prefix: ${label}`, "trace-prefix"));
         } else {
             network.textContent = address ? label ?? "Unknown network" : "—";
@@ -192,34 +213,47 @@ function mountTraceHistory(viewSignal, openTrace = false) {
         if (ix && Number.isInteger(ix.id)) {
             const label = element("a", ix.name);
             label.href = `https://www.peeringdb.com/ix/${ix.id}`;
-            exchange.append(label);
+            exchange.append("Exchange · ", label);
             if (ix.prefix) exchange.append(element("small", ix.prefix, "trace-prefix"));
-        } else {
-            exchange.textContent = address ? "No exchange identified" : "—";
         }
     }
 
-    function showHops(inspection, check, compareTo) {
+    function showHops(inspection, check, isLatest) {
         inspection.replaceChildren();
         if (!check) return;
         const time = element("time", timeLabel(check.at));
         time.dateTime = new Date(check.at * 1000).toISOString();
-        const heading = element("p", "", "trace-exact-time");
-        const graphLink = element("a", "Open graph around this check");
+        const heading = element("div", "", "trace-check-meta");
+        const graphLink = element("a", "View graph around this check");
         const range = new URL("/smokeping/smokeping.cgi", location.origin);
         range.search = new URLSearchParams({ target, displaymode: "n", check_at: check.at, start: check.at - 900, end: check.at + 900 });
         graphLink.href = range;
-        heading.append(time, graphLink);
-        const context = [statusText[check.status], check.destination].filter(Boolean).join(" · ");
-        inspection.append(heading, element("p", context, "trace-muted"));
+        if (isLatest) heading.append(time);
+        heading.append(graphLink);
+        const result = element("h3", outcome(check), "trace-outcome");
+        result.dataset.status = check.status;
+        const facts = element("p", "", "trace-facts");
+        const count = check.hops.length;
+        if (count) facts.append(element("span", `${count} ${count === 1 ? "hop" : "hops"}${check.status === "reached" ? "" : " probed"}`));
+        const destinationHop = check.destination ? check.hops.lastIndexOf(check.destination) : -1;
+        const destinationRTT = check.timings[destinationHop];
+        if (Number.isFinite(destinationRTT)) {
+            const rtt = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 3 }).format(destinationRTT);
+            const label = check.status === "reached" ? "destination RTT" : "error reply RTT";
+            facts.append(element("span", `${rtt} ms ${label}`));
+        } else if (check.status !== "failed") {
+            facts.append(element("span", "Destination RTT unavailable"));
+        }
+        inspection.append(result, facts, heading);
         if (!check.hops.length) {
             inspection.append(element("p", "No hop data was recorded for this check."));
             return;
         }
 
-        const table = element("table");
+        const table = element("table", "", "trace-hops");
+        table.setAttribute("aria-label", "Traceroute hops");
         const header = table.createTHead().insertRow();
-        for (const label of ["Hop", "IP address", "Network / ASN", "Internet exchange", "Response"]) {
+        for (const label of ["Hop", "IP address and network", "RTT"]) {
             const cell = element("th", label);
             cell.scope = "col";
             header.append(cell);
@@ -229,17 +263,22 @@ function mountTraceHistory(viewSignal, openTrace = false) {
         check.hops.forEach((address, index) => {
             const row = document.createElement("tr");
             hopRows.push(row);
-            const different = compareTo && address !== compareTo.hops[index];
             const timing = check.timings[index];
-            row.insertCell().textContent = String(index + 1);
+            const number = element("th", String(index + 1));
+            number.scope = "row";
+            row.append(number);
             const ip = row.insertCell();
-            ip.textContent = address ?? "No reply";
-            if (check.status === "reached" && address === check.destination && index + 1 === check.hops.length) {
-                ip.append(element("small", "Destination", "trace-prefix"));
+            ip.append(element("span", address ?? "No reply at hop", "trace-address"));
+            if (address) {
+                if (address === check.destination && index === destinationHop) {
+                    ip.append(element("small", `Configured target · ${configuredTarget}`, "trace-target-label"));
+                }
+                const network = element("div", "", "trace-hop-network");
+                const exchange = element("div", "", "trace-hop-exchange");
+                identifyHop(network, exchange, address);
+                ip.append(network);
+                if (exchange.hasChildNodes()) ip.append(exchange);
             }
-            if (different) ip.append(element("span", "Changed", "trace-changed"));
-            const network = row.insertCell();
-            identifyHop(network, row.insertCell(), address);
             row.insertCell().textContent = timing == null ? "—" : `${timing} ms`;
         });
         for (let index = 0; index < hopRows.length;) {
@@ -249,8 +288,8 @@ function mountTraceHistory(viewSignal, openTrace = false) {
             if (section.length > 1) {
                 const row = rows.insertRow();
                 const cell = row.insertCell();
-                cell.colSpan = 5;
-                const toggle = button(`Hops ${index + 1}–${end}: ${section.length} unanswered`, () => {
+                cell.colSpan = 3;
+                const toggle = button(`No reply at hops ${index + 1}–${end}`, () => {
                     const expanded = toggle.getAttribute("aria-expanded") === "true";
                     toggle.setAttribute("aria-expanded", String(!expanded));
                     for (const hop of section) hop.hidden = expanded;
@@ -262,18 +301,10 @@ function mountTraceHistory(viewSignal, openTrace = false) {
             rows.append(...section);
             index = end;
         }
-        if (compareTo) {
-            const positions = changedHops(check, compareTo);
-            inspection.append(element("p",
-                `Changed hop positions: ${positions.join(", ") || "none"}. Compared with ${timeLabel(compareTo.at)}.`,
-                "trace-muted"));
+        inspection.append(table);
+        if (check.hops.includes(null)) {
+            inspection.append(element("p", "A router can forward traffic without replying. See the latency and packet loss graph for end-to-end measurements.", "trace-muted"));
         }
-        const scroll = element("div", "", "trace-table trace-hop-scroll");
-        scroll.setAttribute("role", "region");
-        scroll.setAttribute("aria-label", "Traceroute hops. Scroll horizontally for more columns.");
-        scroll.tabIndex = 0;
-        scroll.append(table);
-        inspection.append(scroll);
     }
 
     function showSources(payload) {
@@ -306,9 +337,9 @@ function mountTraceHistory(viewSignal, openTrace = false) {
     const timeline = element("ol", "", "trace-timeline");
     const waiting = element("p", "Loading traceroute history…");
     let loaded = false;
-    history.append(element("p",
-        "A hop can forward traffic without replying to traceroute. An unanswered hop alone does not show packet loss.",
-        "trace-muted"), waiting, timeline);
+    const historyTitle = element("h3", "Route history");
+    historyTitle.hidden = true;
+    history.append(historyTitle, waiting, timeline);
 
     function checkEntry(check) {
         if (entries.has(check.id)) return entries.get(check.id);
@@ -318,30 +349,24 @@ function mountTraceHistory(viewSignal, openTrace = false) {
         entry.append(summary, inspection);
         entry.addEventListener("toggle", () => {
             if (!entry.open) return;
-            const index = checks.findIndex(({ id }) => id === check.id);
-            const previous = checks.slice(index + 1).find((other) => other.route_id != null && other.route_id !== check.route_id);
-            const comparison = String(previous?.id ?? "");
-            if (inspection.dataset.comparison !== comparison) {
-                showHops(inspection, check, check.route_id == null ? null : previous);
-                inspection.dataset.comparison = comparison;
-            }
+            showHops(inspection, check, false);
         });
         entries.set(check.id, entry);
         return entry;
     }
 
-    function openLatest(scroll) {
-        const entry = checks.length && entries.get(checks[0].id);
-        if (!entry) return;
-        entry.closest(".trace-route-group").open = true;
-        entry.open = true;
-        if (scroll) {
-            entry.querySelector("summary").focus({ preventScroll: true });
-            entry.scrollIntoView({ block: "nearest" });
-        }
-    }
-
     function render() {
+        latest.hidden = !checks.length;
+        historyTitle.hidden = !checks.length;
+        if (checks.length) {
+            const newest = checks[0];
+            const key = JSON.stringify([newest, timeLabel(newest.at), newest.hops.map(ip =>
+                [networks[ip], networkSources[ip], exchanges[ip], ownNetwork.has(ip)])]);
+            if (displayedLatest !== key) {
+                showHops(latest, newest, true);
+                displayedLatest = key;
+            }
+        }
         const groups = [];
         for (const check of checks) {
             const group = groups.at(-1);
@@ -372,10 +397,11 @@ function mountTraceHistory(viewSignal, openTrace = false) {
                 row.append(details);
             }
             row.dataset.oldest = key;
-            const title = [timeLabel(check.at), statusText[check.status]];
-            if (positions.length) title.push(`Changed hops ${positions.join(", ")}`);
-            else if (compared && check.destination && previous.destination && check.destination !== previous.destination) title.push("Destination IP changed");
-            if (group.length > 1) title.push(`${group.length} checks on this route`);
+            const firstCheck = group.at(-1);
+            const period = historyPeriod(firstCheck.at, check.at);
+            const title = group.length > 1 ? ["Same observed route", `${group.length} checks`] : [];
+            if (group.length === 1 || check.status !== "reached") title.push(outcome(check));
+            title.push(period);
             const summary = row.querySelector(".trace-route-group > summary");
             const text = title.join(" · ");
             if (summary.textContent !== text) summary.textContent = text;
@@ -384,21 +410,30 @@ function mountTraceHistory(viewSignal, openTrace = false) {
                 const entry = checkEntry(item);
                 if (list.children[position] !== entry) list.insertBefore(entry, list.children[position] || null);
             });
-            let compare = row.querySelector(".trace-compare-link");
+            let change = row.querySelector(".trace-change-summary");
             const destinationChanged = previous?.destination && check.destination && previous.destination !== check.destination;
             if (compared && (positions.length || destinationChanged)) {
-                if (!compare) {
-                    compare = element("a", "Compare route and measurements", "trace-compare-link");
-                    list.after(compare);
-                }
                 const url = new URL(location.href);
-                const firstCheck = group.at(-1);
                 url.search = new URLSearchParams({ target, change: firstCheck.id, route_at: firstCheck.at, displaymode: "n",
                     start: previous.at - 600, end: firstCheck.at + 600 });
                 url.hash = "traceroute-history";
-                compare.href = url;
+                if (change?.querySelector("a").href !== url.href) {
+                    change?.remove();
+                    change = element("div", "", "trace-change-summary");
+                    change.append(element("strong", "Observed route change"));
+                    const reply = (trace, pos) => trace.hops[pos - 1] ?? (pos > trace.hops.length ? "No hop recorded" : "No reply");
+                    for (const pos of positions.slice(0, 2)) {
+                        change.append(element("div", `Hop ${pos} · ${reply(previous, pos)} → ${reply(check, pos)}`));
+                    }
+                    if (positions.length > 2) change.append(element("div", `${positions.length - 2} more changed hops`));
+                    if (destinationChanged) change.append(element("div", `Destination · ${previous.destination} → ${check.destination}`));
+                    const compare = element("a", "Compare route and measurements", "trace-compare-link");
+                    compare.href = url;
+                    change.append(compare);
+                    row.append(change);
+                }
             } else {
-                compare?.remove();
+                change?.remove();
             }
             if (timeline.children[index] !== row) timeline.insertBefore(row, timeline.children[index] || null);
         });
@@ -413,7 +448,6 @@ function mountTraceHistory(viewSignal, openTrace = false) {
         if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
         if (loaded) waiting.textContent = "Waiting for the first traceroute.";
         waiting.hidden = checks.length > 0;
-        latest.disabled = !checks.length;
         older.hidden = cursor == null;
     }
 
@@ -426,8 +460,6 @@ function mountTraceHistory(viewSignal, openTrace = false) {
         if (before) url.searchParams.set("before", before);
         if (incidentCheck && method === "GET" && !before) url.searchParams.set("change", incidentCheck);
         const headers = method === "POST" ? { "X-SmokePing-Trace": "request" } : {};
-        const previousNewest = checks[0]?.id;
-        const previousCount = checks.length;
         try {
             const response = await fetch(url, { method, headers, signal: signal ?? viewSignal });
             const payload = await response.json();
@@ -437,6 +469,7 @@ function mountTraceHistory(viewSignal, openTrace = false) {
             if (payload.timezone) {
                 try {
                     dateFormat = new Intl.DateTimeFormat(undefined, { ...timestampOptions, timeZone: payload.timezone });
+                    rangeFormat = new Intl.DateTimeFormat(undefined, { ...timestampOptions, second: undefined, timeZone: payload.timezone });
                 } catch (error) {
                     if (!(error instanceof RangeError)) throw error;
                 }
@@ -467,12 +500,11 @@ function mountTraceHistory(viewSignal, openTrace = false) {
             }
             status.textContent = payload.queued ? "Traceroute queued or running…"
                 : method === "POST" ? "A traceroute was just recorded." : "";
-            if (!signal || previousCount !== checks.length || previousNewest !== checks[0]?.id) render();
-            if (!signal && (previousNewest == null || polling && checks[0]?.id !== previousNewest)) openLatest(false);
+            render();
             if (fromOlder && payload.checks.length) {
                 const entry = entries.get(payload.checks[0].id);
-                entry.closest(".trace-route-group").open = true;
-                entry.querySelector("summary").focus();
+                const group = entry.closest(".trace-route-group");
+                (group.open ? entry : group).querySelector("summary").focus();
             }
             if (signal) return;
             clearTimeout(pendingPoll);
