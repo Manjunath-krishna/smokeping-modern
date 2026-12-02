@@ -116,7 +116,7 @@
         navigate(url, false);
     });
 
-    function mountDashboard(main, viewSignal, pageParams, openTrace = true) {
+    function mountDashboard(main, viewSignal, pageParams, openTrace = false) {
         const heading = main.querySelector("h1");
         const favoriteKey = "smokeping.home.graphs.v1";
         const ranges = new Map([
@@ -288,7 +288,6 @@
                 periods.map(({ seconds, label }) => ({
                     seconds: String(seconds), range: ranges.get(String(seconds)) ?? label,
                     target: source.id, source: source.label,
-                    targetLabel: entry.label,
                     direct: Boolean(entry.address) && !slave,
                     href: historyLink(source.id, now - Number(seconds), now),
                 })));
@@ -2026,7 +2025,6 @@
             else setupPresets(details, presets);
             if (presets[0].direct) {
                 details.dataset.traceReady = "true";
-                details.dataset.traceTarget = presets[0].targetLabel || targetId;
                 document.dispatchEvent(new CustomEvent("smokeping-target-view", {
                     detail: { signal: viewSignal, openTrace },
                 }));

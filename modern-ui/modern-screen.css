@@ -491,6 +491,7 @@ textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
 .trace-history { margin: 12px 0; }
 .trace-muted { color: var(--muted); font-size: .875rem; }
 .trace-muted:empty { display: none; }
+.trace-inspection h3 { margin-bottom: 0; }
 .trace-table { overflow-x: auto; }
 .trace-table table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .trace-table th, .trace-table td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; }
@@ -701,72 +702,19 @@ textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
 .trace-history { display: block; }
 .trace-timeline { list-style: none; padding: 0; margin: 12px 0; }
 .trace-timeline > li + li { margin-top: 8px; }
-.trace-period {
-    padding: 12px 14px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
+.trace-route-group { border: 1px solid var(--line); border-radius: 8px; }
+.trace-route-group > summary, .trace-check-entry > summary {
+    min-height: 44px;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    cursor: pointer;
     overflow-wrap: anywhere;
 }
-.trace-period-time { font-variant-numeric: tabular-nums; }
-.trace-period > p { margin: 3px 0 0; }
-.trace-latest { margin-bottom: 16px; }
-.trace-outcome { margin: 0; font-size: 1.2rem; line-height: 1.3; }
-.trace-outcome[data-status="reached"] { color: #176345; }
-.trace-outcome[data-status="partial"] { color: #815115; }
-.trace-outcome[data-status="failed"] { color: #963b34; }
-.trace-facts, .trace-check-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 16px;
-    margin: 4px 0;
-    font-variant-numeric: tabular-nums;
-}
-.trace-facts { font-weight: 620; }
-.trace-check-meta { color: var(--muted); font-size: .875rem; }
-.trace-panel a { color: var(--accent); }
-.trace-hops {
-    width: 100%;
-    margin-top: 12px;
-    border-collapse: collapse;
-    table-layout: fixed;
-    font-size: .9rem;
-}
-.trace-hops th, .trace-hops td {
-    padding: 8px;
-    border-bottom: 1px solid var(--line);
-    text-align: start;
-    vertical-align: top;
-}
-.trace-hops thead { background: var(--canvas); }
-.trace-hops thead th:first-child { width: 3ch; }
-.trace-hops thead th:last-child { width: 10ch; }
-.trace-hops :is(th, td):last-child:not([colspan]) { text-align: end; }
-.trace-hops tbody td:last-child:not([colspan]) { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.trace-hops tbody th { color: var(--muted); }
-.trace-address { font-variant-numeric: tabular-nums; font-weight: 650; }
-.trace-hops td { overflow-wrap: anywhere; }
-.trace-hop-network, .trace-hop-exchange, .trace-target-label {
-    display: block;
-    margin-top: 2px;
-    color: var(--muted);
-    font-size: .825rem;
-}
-.trace-target-label { font-weight: 650; color: var(--ink); }
-.trace-hops :is(.trace-network-tag, .trace-prefix) { display: inline; margin-inline-start: .5em; }
-.trace-history > h3 { margin: 20px 0 6px; font-size: 1rem; }
-.trace-change-summary {
-    margin: 10px 0 0;
-    padding: 5px 10px;
-    border-inline-start: 3px solid #aa691d;
-    font-size: .875rem;
-    overflow-wrap: anywhere;
-}
-@media (max-width: 640px) {
-    .trace-body { padding-inline: 12px; }
-    .trace-hops th, .trace-hops td { padding-inline: 4px; }
-    .trace-hops thead th:last-child { width: 9ch; }
-}
+.trace-route-group > summary { font-weight: 650; }
+.trace-route-checks { padding: 0 12px 8px; }
+.trace-check-entry { border-top: 1px solid var(--line); }
+.trace-inspection { padding: 0 8px 12px; }
+.trace-exact-time { font-weight: 650; }
 
 #policy-metrics { margin-bottom: 0; }
 #policy-metrics dt { font-weight: 650; margin-top: 12px; }
@@ -918,6 +866,7 @@ textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
 .overview-issues, .loss-ranking { padding-inline-start: 1.5em; }
 .overview-issues li, .loss-ranking li { margin-block: .5rem; overflow-wrap: anywhere; }
 .loss-ranking li span { display: block; color: var(--muted); }
+.trace-exact-time a { margin-inline-start: .75rem; }
 .trace-hop-scroll th:first-child, .trace-hop-scroll td:first-child {
     position: sticky;
     inset-inline-start: 0;
