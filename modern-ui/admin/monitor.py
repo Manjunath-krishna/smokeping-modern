@@ -236,6 +236,30 @@ def alert_episodes(db, targets, now):
     return recent
 
 
+def group_archives(group, catalog, index):
+    """Resolve group assignments and aggregate graph members to measured archives."""
+    children = {}
+    for entry in catalog["groups"]:
+        children.setdefault(entry["parent"], []).append(entry["id"])
+    groups = set()
+    pending = [group]
+    while pending:
+        current = pending.pop()
+        if current not in groups:
+            groups.add(current)
+            pending.extend(children.get(current, ()))
+
+    archives = set()
+    for host in catalog["hosts"]:
+        if groups.isdisjoint(host["groups"]):
+            continue
+        archive_id = host.get("archive_id") or host["id"]
+        archives.add(archive_id)
+        graph = index.get(host["id"]) or index.get(archive_id, {})
+        archives.update(member["archive"] for member in graph.get("members", ()))
+    return archives
+
+
 def overview(entries, now, include_incidents=True):
     import alerts
     from history import INCIDENT_WINDOW, database, recent_route_changes
@@ -363,7 +387,7 @@ def cgi_main():
         try:
             if group:
                 catalog = json.loads((settings.RUNTIME / "target-catalog.json").read_text())
-                members = {h.get("archive_id") or h["id"] for h in catalog["hosts"] if group in h["groups"]}
+                members = group_archives(group, catalog, index)
                 entries = {key: entry for key, entry in entries.items() if key in members}
             payload = (overview(entries.values(), now, query["overview"] == ["1"])
                        if "overview" in query else loss_ranking(entries.values(), now))
