@@ -1,3 +1,5 @@
+"""Stage, measure and activate target changes and publish dashboard snapshots."""
+
 import fcntl
 import hashlib
 import ipaddress

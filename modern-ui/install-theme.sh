@@ -8,6 +8,7 @@ sed -i 's@<link href="data:image/x-icon;[^"]*" rel="icon" type="image/x-icon" />
 install -m 0644 /defaults/favicon.png /usr/share/webapps/smokeping/favicon.png
 install -m 0644 /defaults/modern-screen.css /usr/share/webapps/smokeping/css/modern-screen.css
 install -m 0644 /defaults/navigation.js /usr/share/webapps/smokeping/js/navigation.js
+install -m 0644 /defaults/charts.js /usr/share/webapps/smokeping/js/charts.js
 install -m 0644 /defaults/dashboard.js /usr/share/webapps/smokeping/js/dashboard.js
 native=/usr/share/webapps/smokeping/js/smokeping.js
 if ! grep -q 'dashboard-shell' "$native"; then
@@ -23,6 +24,10 @@ fi
 
 if ! grep -q 'js/navigation.js' "$template"; then
     sed -i '/js\/dashboard.js/i\    <script src="js/navigation.js" defer></script>' "$template"
+fi
+
+if ! grep -q 'js/charts.js' "$template"; then
+    sed -i '/js\/dashboard.js/i\    <script src="js/charts.js" defer></script>' "$template"
 fi
 
 # Keep the upstream HTML shell and sorters. The dashboard reads measurements directly.
@@ -67,7 +72,9 @@ else
     staged=$(mktemp "${runtime_index}.XXXXXX")
     trap 'rm -f "$staged"' EXIT
     if perl -I /usr/share/smokeping /defaults/export-targets.pl > "$staged"; then
-        install -o abc -g abc -m 0644 "$staged" "$runtime_index"
+        chown abc:abc "$staged"
+        chmod 0644 "$staged"
+        mv -f "$staged" "$runtime_index"
         ln -sf "$runtime_index" "$index"
     else
         rm -f "$index"

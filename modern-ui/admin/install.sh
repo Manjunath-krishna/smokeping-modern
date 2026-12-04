@@ -36,36 +36,23 @@ TARGETS
 fi
 install -m 0755 "$source/session-map.py" /usr/local/bin/smokeping-session-map
 install -d -m 0755 "$web/admin"
-install -m 0644 "$source/login.html" "$web/admin/login.html"
-install -m 0644 "$source/help.html" "$web/admin/help.html"
-install -m 0644 "$source/login.js" "$web/admin/login.js"
-install -m 0644 "$source/admin-auth.js" "$web/admin/admin-auth.js"
-install -m 0755 "$source/auth.cgi" "$web/admin/auth.cgi"
-install -m 0755 "$source/login-redirect.cgi" "$web/admin/login-redirect.cgi"
-install -m 0755 "$source/monitor.cgi" "$web/monitor.cgi"
-install -m 0644 "$source/index.html" "$web/admin/index.html"
-install -m 0644 "$source/admin.js" "$web/admin/admin.js"
+for asset in login.html help.html login.js admin-auth.js index.html admin.js \
+    targets.html targets.js rrd-rebuild.html rrd-rebuild.js alerts.html alerts.js; do
+    install -m 0644 "$source/$asset" "$web/admin/$asset"
+done
+
+for script in auth login-redirect targets rrd-rebuild alerts; do
+    install -m 0755 "$source/$script.cgi" "$web/admin/$script.cgi"
+done
 install -m 0755 "$source/admin.cgi" "$web/admin/settings.cgi"
-install -m 0644 "$source/targets.html" "$web/admin/targets.html"
-install -m 0644 "$source/targets.js" "$web/admin/targets.js"
-install -m 0755 "$source/targets.cgi" "$web/admin/targets.cgi"
-install -m 0644 "$source/rrd-rebuild.html" "$web/admin/rrd-rebuild.html"
-install -m 0644 "$source/rrd-rebuild.js" "$web/admin/rrd-rebuild.js"
-install -m 0755 "$source/rrd-rebuild.cgi" "$web/admin/rrd-rebuild.cgi"
-install -m 0644 "$source/alerts.html" "$web/admin/alerts.html"
-install -m 0644 "$source/alerts.js" "$web/admin/alerts.js"
-install -m 0755 "$source/alerts.cgi" "$web/admin/alerts.cgi"
+install -m 0755 "$source/monitor.cgi" "$web/monitor.cgi"
 
 zone=$(cat "$runtime/timezone")
 {
-    printf '<Location "/smokeping/monitor.cgi">\n    SetHandler cgi-script\n</Location>\n'
     printf 'FcgidInitialEnv TZ %s\n' "$zone"
-    printf '<Location "/smokeping/admin/settings.cgi">\n    SetHandler cgi-script\n</Location>\n'
-    printf '<Location "/smokeping/admin/targets.cgi">\n    SetHandler cgi-script\n</Location>\n'
-    printf '<Location "/smokeping/admin/rrd-rebuild.cgi">\n    SetHandler cgi-script\n</Location>\n'
-    printf '<Location "/smokeping/admin/alerts.cgi">\n    SetHandler cgi-script\n</Location>\n'
-    printf '<Location "/smokeping/admin/auth.cgi">\n    SetHandler cgi-script\n</Location>\n'
-    printf '<Location "/smokeping/admin/login-redirect.cgi">\n    SetHandler cgi-script\n</Location>\n'
+    for endpoint in monitor admin/settings admin/targets admin/rrd-rebuild admin/alerts admin/auth admin/login-redirect; do
+        printf '<Location "/smokeping/%s.cgi">\n    SetHandler cgi-script\n</Location>\n' "$endpoint"
+    done
     if [ -n "${SMOKEPING_PUBLIC_ORIGIN:-}" ]; then
         printf 'SetEnv SMOKEPING_PUBLIC_ORIGIN "%s"\n' "$SMOKEPING_PUBLIC_ORIGIN"
     fi

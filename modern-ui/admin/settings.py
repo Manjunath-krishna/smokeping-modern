@@ -1,4 +1,5 @@
-import io
+"""Validate desired settings and apply collector configuration at startup."""
+
 import json
 import os
 import re
@@ -21,8 +22,7 @@ ASSIGNMENTS = {"ping_interval": "step", "ping_count": "pings"}
 
 
 def connect():
-    connection = sqlite3.connect(STATE / "settings.sqlite3", timeout=5)
-    return connection
+    return sqlite3.connect(STATE / "settings.sqlite3", timeout=5)
 
 
 def atomic_write(path, text, mode=0o600):
@@ -188,7 +188,8 @@ def validate(data, previous):
         timing = {"ping_interval": number(data, "ping_interval", 5, 86400),
                   "ping_count": number(data, "ping_count", 3, 100)}
     else:
-        timing = {field: defaults()[field] for field in ASSIGNMENTS}
+        current = defaults()
+        timing = {field: current[field] for field in ASSIGNMENTS}
         if any(data.get(field) != value for field, value in timing.items()):
             raise ValueError("Ping timing is locked to preserve existing RRD history or custom configuration.")
     trace_interval = number(data, "trace_interval", 5, 10)
@@ -316,8 +317,7 @@ def bootstrap():
     waiting = active is None and can_edit_timing()
     test_interval = 30 if os.getenv("TRACEROUTE_TEST_INTERVAL_SECONDS") == "30" else None
     atomic_write(RUNTIME / "settings.json", encode({
-        "timezone": effective["timezone"], "trace_interval": effective["trace_interval"],
-        "retention": effective["retention"], "test_interval": test_interval, "waiting": waiting,
+        "test_interval": test_interval, "waiting": waiting,
         "network_name": os.getenv("SMOKEPING_NETWORK_NAME", "").strip(),
         "probe_location": os.getenv("SMOKEPING_PROBE_LOCATION", "").strip(),
         **public_view(effective),
@@ -349,12 +349,16 @@ def authorized_request():
 def request_json():
     if os.getenv("HTTP_X_SMOKEPING_ADMIN") != "1":
         raise RequestError("403 Forbidden", "Invalid admin request.")
-    if os.getenv("CONTENT_TYPE") != "application/json":
+    media_type = os.getenv("CONTENT_TYPE", "").partition(";")[0].strip().lower()
+    if media_type != "application/json":
         raise RequestError("415 Unsupported Media Type", "Expected JSON.")
     length = int(os.getenv("CONTENT_LENGTH", "0"))
     if not 0 < length <= 8192:
         raise ValueError("Invalid settings request size.")
-    return json.load(io.BytesIO(sys.stdin.buffer.read(length)))
+    body = sys.stdin.buffer.read(length)
+    if len(body) != length:
+        raise ValueError("Incomplete JSON request.")
+    return json.loads(body)
 
 
 def cgi_main():

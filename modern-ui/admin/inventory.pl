@@ -5,6 +5,7 @@ use Smokeping ();
 use Time::HiRes qw(time);
 
 my ($mode, $path, $temporary) = @ARGV;
+die "Expected inventory, rrd, or probe mode" unless defined $mode && $mode =~ /\A(?:inventory|rrd|probe)\z/;
 my $config = Smokeping::get_config(Smokeping::get_parser(), $path);
 my @inventory;
 

@@ -80,10 +80,7 @@
         const options = data ? {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
         } : undefined;
-        const response = await SmokeAdmin.request("rrd-rebuild.cgi", options);
-        const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error || "RRD status is unavailable.");
-        return payload;
+        return SmokeAdmin.json("rrd-rebuild.cgi", options, "RRD status is unavailable.");
     }
 
     document.addEventListener("visibilitychange", () => {

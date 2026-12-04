@@ -1,3 +1,5 @@
+"""Manage operator bootstrap, role passwords, session cookies and request origins."""
+
 import getpass
 import hashlib
 import hmac
@@ -9,6 +11,8 @@ import sqlite3
 import sys
 import time
 from contextlib import closing
+from ipaddress import IPv6Address
+from urllib.parse import urlsplit
 
 import settings
 
@@ -18,6 +22,7 @@ BOOTSTRAP_SECONDS = 900
 HOURS = 12
 SESSION_SECONDS = HOURS * 3600
 PUBLIC_ORIGIN = re.compile(r"https://(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(?::[0-9]{1,5})?")
+DOMAIN_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS admin_account (
@@ -88,6 +93,22 @@ def account_exists(db, role="operator"):
     return bool(db.execute(f"SELECT 1 FROM {ROLES[role]} WHERE id=1").fetchone())
 
 
+def normalize_origin(origin):
+    """Validate and canonicalize an absolute HTTPS origin for cookies and redirects."""
+    if len(origin) > 300 or not PUBLIC_ORIGIN.fullmatch(origin):
+        raise ValueError("Enter an HTTPS domain with an optional port and no path.")
+    parsed = urlsplit(origin)
+    host = parsed.hostname
+    port = parsed.port
+    if not host or port == 0:
+        raise ValueError("Enter a valid host and port.")
+    if ":" in host:
+        host = f"[{IPv6Address(host)}]"
+    elif len(host) > 253 or not all(DOMAIN_LABEL.fullmatch(label) for label in host.split(".")):
+        raise ValueError("Enter a valid domain name.")
+    return "https://" + host + (f":{port}" if port not in (None, 443) else "")
+
+
 def configured_origin():
     value = os.getenv("SMOKEPING_PUBLIC_ORIGIN", "")
     if not value:
@@ -95,15 +116,10 @@ def configured_origin():
             value = (settings.STATE / "sign-in-origin").read_text().strip()
         except FileNotFoundError:
             return ""
-    if not PUBLIC_ORIGIN.fullmatch(value):
-        raise ValueError("The sign-in origin must be an HTTPS address without a path.")
-    return value
+    return normalize_origin(value) if value else ""
 
 
 def save_origin(value):
-    from urllib.parse import urlsplit
-    from ipaddress import IPv6Address
-
     if os.getenv("SMOKEPING_PUBLIC_ORIGIN"):
         raise ValueError("The sign-in domain is managed by SMOKEPING_PUBLIC_ORIGIN in the container.")
     if not isinstance(value, str):
@@ -111,19 +127,7 @@ def save_origin(value):
     value = value.strip()
     if value:
         origin = value if "://" in value else "https://" + value
-        origin = origin.removesuffix("/").lower()
-        if len(origin) > 300 or not PUBLIC_ORIGIN.fullmatch(origin):
-            raise ValueError("Enter an HTTPS domain with an optional port and no path.")
-        parsed = urlsplit(origin)
-        host = parsed.hostname
-        if not host or parsed.port == 0:
-            raise ValueError("Enter a valid host and port.")
-        if ":" in host:
-            host = f"[{IPv6Address(host)}]"
-        elif len(host) > 253 or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
-                                        for label in host.split(".")):
-            raise ValueError("Enter a valid domain name.")
-        value = "https://" + host + (f":{parsed.port}" if parsed.port not in (None, 443) else "")
+        value = normalize_origin(origin.removesuffix("/").lower())
     settings.atomic_write(settings.STATE / "sign-in-origin", value)
     return value
 
@@ -135,9 +139,18 @@ def tls():
 def verify_origin():
     host = os.getenv("HTTP_HOST", "")
     origin = os.getenv("HTTP_ORIGIN", "")
-    expected = configured_origin() or f"{'https' if tls() else 'http'}://{host}"
-    if (not host or host.lower() != expected.split("://", 1)[1].lower()
-            or (origin and origin.lower() != expected.lower())):
+    expected = configured_origin()
+    if expected:
+        try:
+            matches = normalize_origin("https://" + host) == expected and (
+                not origin or normalize_origin(origin.lower()) == expected
+            )
+        except ValueError:
+            matches = False
+    else:
+        scheme = "https" if tls() else "http"
+        matches = bool(host) and (not origin or origin.lower() == f"{scheme}://{host.lower()}")
+    if not matches:
         raise settings.RequestError("403 Forbidden", "Open SmokePing directly from its own address.")
 
 

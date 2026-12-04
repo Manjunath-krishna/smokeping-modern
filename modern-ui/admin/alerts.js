@@ -66,10 +66,7 @@
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
         } : undefined;
         const query = host && !data ? "?" + new URLSearchParams({ host }) : "";
-        const response = await SmokeAdmin.request("alerts.cgi" + query, options);
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "Could not load alert settings.");
-        return result;
+        return SmokeAdmin.json("alerts.cgi" + query, options, "Could not load alert settings.");
     }
 
     function action(text, listener) {

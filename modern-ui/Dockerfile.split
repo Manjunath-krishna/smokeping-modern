@@ -1,4 +1,4 @@
-ARG BASE_IMAGE
+ARG BASE_IMAGE=smokeping-modern:base
 FROM ${BASE_IMAGE} AS common
 COPY --chmod=0755 admin/install.sh /custom-cont-init.d/25-modern-admin
 COPY --chmod=0755 install-theme.sh /custom-cont-init.d/30-modern-theme

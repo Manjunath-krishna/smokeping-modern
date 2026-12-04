@@ -1,3 +1,5 @@
+"""Maintain cached exchange and ASN data and annotate observed hop addresses."""
+
 import gzip
 import ipaddress
 import json

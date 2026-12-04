@@ -301,10 +301,7 @@
     }
 
     async function api(options, progress = false) {
-        const response = await SmokeAdmin.request(progress ? "targets.cgi?progress=1" : "targets.cgi", options);
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "Inventory is temporarily unavailable.");
-        return result;
+        return SmokeAdmin.json(progress ? "targets.cgi?progress=1" : "targets.cgi", options, "Inventory is temporarily unavailable.");
     }
 
     function scheduleProgress() {

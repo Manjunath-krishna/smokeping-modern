@@ -162,10 +162,7 @@
     });
 
     async function request(options) {
-        const response = await SmokeAdmin.request("settings.cgi", options);
-        const state = await response.json();
-        if (!response.ok) throw new Error(state.error || "Admin settings are unavailable.");
-        return state;
+        return SmokeAdmin.json("settings.cgi", options, "Admin settings are unavailable.");
     }
     SmokeAdmin.ready.then(async () => {
         const state = await request();

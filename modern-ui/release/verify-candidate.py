@@ -113,7 +113,21 @@ def verify(image, port, dashboard=None, local=False):
         check("admin/auth.cgi", 200, {"action": "logout"})
         check(catalog, 401, headers=validator)
         check("js/target-index.json", 401)
-        print("Candidate pull, first-account setup, protected resources, and sign-out passed.")
+        check("admin/auth.cgi", 200, {"action": "login", "password": password})
+        viewer_password = secrets.token_urlsafe(24)
+        check("admin/auth.cgi", 200, {"action": "set-viewer-password", "password": password,
+                                      "new_password": viewer_password, "confirm_password": viewer_password})
+        check("admin/auth.cgi", 200, {"action": "logout"})
+        _, body = check("admin/auth.cgi", 200, {"action": "login", "role": "viewer", "password": viewer_password})
+        assert json.loads(body)["role"] == "viewer"
+        check(catalog, 200, cache="no-cache")
+        check("monitor.cgi?overview=targets", 200)
+        check("monitor.cgi?diagnostics=1", 403)
+        check("admin/settings.cgi", 403)
+        check("admin/alerts.cgi", 403)
+        check("admin/targets.cgi", 403, {"action": "discard"})
+        check("admin/auth.cgi", 200, {"action": "logout"})
+        print("Candidate bootstrap, role access, catalog revalidation and sign-out passed.")
     finally:
         docker("down", "-v")
 

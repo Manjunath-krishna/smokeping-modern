@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "trace"))
-from history import PERIOD_PAGE, SCHEMA, route_periods
+from history import SCHEMA
+from route_history import PERIOD_PAGE, route_periods
 
 
 class RoutePeriodsTest(unittest.TestCase):
@@ -54,6 +55,15 @@ class RoutePeriodsTest(unittest.TestCase):
         self.assertEqual(gap["count"], 2)
         self.assertNotIn("hops", newest)
         self.assertEqual(oldest["count"], 1)
+
+    def test_different_replies_after_gap_begin_a_fresh_period(self):
+        self.record(["A", "B", "D"])
+        self.record([], "failed")
+        self.record(["A", "C", "D"])
+        newest, gap, _ = self.page()["periods"]
+        self.assertTrue(gap["unobserved"])
+        self.assertNotIn("hops", newest)
+        self.assertNotIn("compare_at", newest)
 
     def test_path_length_changes_require_evidence_and_all_changes_are_returned(self):
         self.record(["A", "B", "D"])

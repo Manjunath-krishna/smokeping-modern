@@ -1,0 +1,4 @@
+* text=auto
+modern-ui/** text eol=lf
+*.png -text
+*.jpg -text

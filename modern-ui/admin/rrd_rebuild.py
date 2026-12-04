@@ -1,3 +1,5 @@
+"""Stage archive replacements and recover interrupted changes before probing resumes."""
+
 import fcntl
 import hashlib
 import json

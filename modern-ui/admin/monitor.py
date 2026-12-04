@@ -91,7 +91,7 @@ def read_sample(target, cache=None, include_trend=False):
         return None
     marker = (metadata.st_ino, metadata.st_mtime_ns)
     id = target["id"]
-    if cache is not None and id in cache and cache[id][0] == marker:
+    if cache is not None and id in cache and cache[id][0] == marker and cache[id][1] is not None:
         return cache[id][1]
     fields = dict(line.split(" = ", 1) for line in rrdtool("info", path).splitlines() if " = " in line)
     if "step" not in fields or "last_update" not in fields:
@@ -262,7 +262,8 @@ def group_archives(group, catalog, index):
 
 def overview(entries, now, include_incidents=True):
     import alerts
-    from history import INCIDENT_WINDOW, database, recent_route_changes
+    from history import INCIDENT_WINDOW, database
+    from route_history import recent_route_changes
 
     import enrichment
 

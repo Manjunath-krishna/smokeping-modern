@@ -14,6 +14,13 @@
         return response;
     }
 
+    async function json(path, options, fallback) {
+        const response = await request(path, options);
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || fallback);
+        return result;
+    }
+
     async function check() {
         const role = await window.SmokePingAccess;
         if (!role) throw new Error("Admin sign-in is unavailable.");
@@ -23,5 +30,5 @@
         }
     }
 
-    window.SmokeAdmin = { request, ready: check() };
+    window.SmokeAdmin = { request, json, ready: check() };
 })();

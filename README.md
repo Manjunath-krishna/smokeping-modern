@@ -4,6 +4,18 @@ Investigate latency, packet loss, and traceroute changes from a self-hosted dash
 
 ![Read-only demo showing the DNS resolver latency graph, 25% peak loss, and the alert and recovery timeline](demo-latency.jpg)
 
+## Documentation
+
+| Task | Guide |
+| --- | --- |
+| Configure collection, hosts, alerts and tracing | [Operator handbook](docs/operator.md) |
+| Understand processes, storage and the source tree | [Architecture and development](docs/development.md) |
+| Integrate with the dashboard or diagnose a request | [HTTP interface](docs/http.md) |
+| Run behind HTTPS, upgrade or restore | [Operations](OPERATIONS.md) |
+| Reproduce release checks | [Release verification](RELEASE.md) |
+| Review this maintenance pass and its coverage | [Code audit](docs/audit.md) |
+| Report a vulnerability | [Security reporting](SECURITY.md) |
+
 ## Try the read-only demo
 
 You need curl, Python 3, and a browser. From a terminal on your own computer, download the three static demo files and serve them on loopback:

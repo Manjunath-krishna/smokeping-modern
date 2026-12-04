@@ -1,8 +1,8 @@
+"""Overlay dashboard groups and host memberships on the native SmokePing inventory."""
+
 import json
 import re
 import uuid
-
-import settings
 
 GROUP_ID = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
 
