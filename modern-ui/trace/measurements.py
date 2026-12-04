@@ -128,6 +128,7 @@ def summarize(path, start, end, width, include_series=False, metric="median", se
     pings = len(ping_indices)
     if not pings:
         metric = "median"
+    first_loss = first_clear = None
     latest_measurement = None
     latencies, losses, rows = [], [], []
     for line in fetched[1:]:
@@ -150,13 +151,18 @@ def summarize(path, start, end, width, include_series=False, metric="median", se
             latencies.append(latency)
         if known_loss:
             losses.append(loss)
+            if first_loss is None and loss > 0:
+                first_loss = int(boundary)
+            elif first_loss is not None and first_clear is None and loss == 0:
+                first_clear = int(boundary)
         if known_latency or known_loss:
             latest_measurement = int(boundary)
         if include_series and (known_latency or known_loss):
             rows.append((int(boundary), latency * 1000 if known_latency else None,
                          min(100, max(0, 100 * loss / pings)) if known_loss else None))
 
-    result = {"resolution": resolution, "missing": max(0, expected - len(losses)), "samples": expected,
+    result = {"first_loss": first_loss, "first_clear": first_clear,
+              "resolution": resolution, "missing": max(0, expected - len(losses)), "samples": expected,
               "latency_metric": metric, "latency_intervals": len(latencies), "loss_intervals": len(losses),
               "peak_latency_ms": max(latencies) * 1000 if latencies else None,
               "peak_loss_percent": max(losses) / pings * 100 if losses else None,
@@ -204,6 +210,21 @@ def graph_measurements(target, selected, include_series, metric):
     return {"unavailable": True}
 
 
+def route_events(target, start, end):
+    from contextlib import closing
+    import sqlite3
+    from history import database
+    from route_history import recent_route_changes
+
+    try:
+        with closing(database()) as db:
+            changes = recent_route_changes(db, start, end, target=target)
+    except (OSError, sqlite3.Error):
+        return {"route_events": [], "route_history_unavailable": True}
+    return {"route_events": [{"at": change["at"], "label": ", ".join(change["observations"])}
+                             for change in reversed(changes[:8])]}
+
+
 def cgi_main():
     params = parse_qs(os.environ.get("QUERY_STRING", ""), keep_blank_values=True)
     zone = timezone()
@@ -227,9 +248,10 @@ def cgi_main():
                 metric = params.get("metric", ["median"])[0]
                 if metric not in LATENCY_METRICS:
                     raise ValueError("Choose a supported latency metric.")
-                response.update(graph_measurements(
-                    params.get("target", [""])[0], selected, params.get("series") == ["1"], metric,
-                ))
+                target = params.get("target", [""])[0]
+                response.update(graph_measurements(target, selected, params.get("series") == ["1"], metric))
+                if params.get("events") == ["1"] and "resolution" in response:
+                    response.update(route_events(target, **selected))
     except ValueError as error:
         status = "400 Bad Request"
         response["error"] = str(error)

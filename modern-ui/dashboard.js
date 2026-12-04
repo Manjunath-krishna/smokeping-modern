@@ -797,14 +797,11 @@
                         if (!preview.open || preview.dataset.loaded) return;
                         preview.dataset.loaded = "true";
                         try {
-                            const from = start ?? at - window;
+                            const from = (start ?? at) - window;
                             const to = Math.max(from + 1, Math.min(now, end ?? (event === "route" ? at + window : now)));
-                            const data = await measurements({ target, start: from, end: to }, viewSignal);
+                            const data = await measurements({ target, start: from, end: to, events: 1 }, viewSignal);
                             if (data.samples == null) return;
-                            const metric = (value, unit) => value == null ? "Unavailable" : latencyNumber.format(value) + unit;
-                            output.value = [...lines, date.format(from * 1000) + " – " + date.format(to * 1000) + " (" + timezone + ")",
-                                "Average median RTT " + metric(data.latency_ms, " ms") + " (" + data.latency_intervals + "/" + data.samples + " intervals)",
-                                "Average loss " + metric(data.loss_percent, "%") + " (" + data.loss_intervals + "/" + data.samples + " intervals)"].join("\n");
+                            output.value = [...lines, window.SmokePingInvestigations.summary(target, data)].join("\n");
                         } catch { delete preview.dataset.loaded; }
                     });
                     const copy = button("Copy summary", async () => {
@@ -1196,6 +1193,11 @@
             detail.append(badge, last);
             const anchor = heading.closest(".dashboard-heading-row") || heading;
             anchor.after(detail);
+            Promise.resolve(window.SmokePingAccess).then(role => {
+                if (role === "operator" && !viewSignal.aborted) {
+                    window.SmokePingInvestigations.alertDecisions(detail, target, { element, viewSignal });
+                }
+            }).catch(() => {});
             const endpoint = new URL("monitor.cgi", targetUrl());
             endpoint.searchParams.set("target", target);
             let previous;
@@ -1355,7 +1357,7 @@
             };
         }
 
-        function setupMeasurementSummary(container, titleTag = "h3", openRange) {
+        function setupMeasurementSummary(container, titleTag = "h3", openRange, investigate = false) {
             let measurementQuery;
             const section = element("section", "measurement-summary", "");
             const title = element(titleTag, "", "Graph summary");
@@ -1381,7 +1383,36 @@
             const plot = setupSeries(container, openRange);
             const showMembers = setupMemberStats(container, titleTag);
 
+            const investigations = window.SmokePingInvestigations;
+            const compare = investigate && investigations.comparison(container, {
+                element, measurements, monitoring, setupSeries, viewSignal,
+            });
+            const share = element("details", "incident-summary", "");
+            const report = element("textarea", "", "");
+            if (investigate) {
+                share.hidden = true;
+                report.readOnly = true;
+                report.rows = 8;
+                report.setAttribute("aria-label", "Incident summary to copy");
+                const copyStatus = element("span", "", "");
+                copyStatus.setAttribute("role", "status");
+                share.append(element("summary", "", "Share incident summary"), report,
+                    button("Copy summary", async () => {
+                        try {
+                            await navigator.clipboard.writeText(report.value);
+                            copyStatus.textContent = "Copied.";
+                        } catch {
+                            report.focus();
+                            report.select();
+                            copyStatus.textContent = "Summary selected. Use your browser’s copy command.";
+                        }
+                    }), copyStatus);
+                container.append(share);
+            }
+
             function showMessage(message) {
+                share.hidden = true;
+                if (compare) compare(null, null);
                 status.textContent = message;
                 content.hidden = true;
                 plot(null);
@@ -1397,7 +1428,7 @@
                 const lifetime = signal ? AbortSignal.any([signal, viewSignal, request.signal])
                     : AbortSignal.any([viewSignal, request.signal]);
                 try {
-                    const result = await measurements({ target, ...selected, series: 1 }, lifetime);
+                    const result = await measurements({ target, ...selected, series: 1, ...(investigate ? { events: 1 } : {}) }, lifetime);
                     if (lifetime.aborted || !container.isConnected) return;
                     if (result.unavailable) {
                         showMessage("Archived measurements are unavailable for this graph.");
@@ -1424,6 +1455,7 @@
                         ["recovered_at", "Recovery", "#17704e"], ["check_at", "Traceroute check", "#713fb1"]]
                         .filter(([key]) => /^\d{1,10}$/.test(pageParams.get(key) ?? ""))
                         .map(([key, label, color]) => ({ at: Number(pageParams.get(key)), label, color })) : [];
+                    if (investigate && result.series) eventMarkers.push(...investigations.timeline(result));
                     if (eventMarkers.length && result.series) {
                         result.markers = eventMarkers.filter(({ at }) => at >= result.start && at <= result.end);
                         if (result.latest_measurement != null) result.markers.push({ at: result.latest_measurement,
@@ -1461,6 +1493,12 @@
                     }
                     plot(result);
                     showMembers(result.members);
+                    if (compare) {
+                        compare(target, result);
+                        share.hidden = !result.series;
+                        if (result.series) report.value = investigations.summary(target, result) + "\n" +
+                            historyLink(target, result.start, result.end).href;
+                    }
                     status.textContent = hasMeasurements(result) || (result.markers && result.as_of < result.start) ? "" : "No archived samples in this range.";
                     content.hidden = false;
                     return result;
@@ -1513,7 +1551,7 @@
                 location.assign(next);
             }
 
-            const update = setupMeasurementSummary(container, "h2", openRange);
+            const update = setupMeasurementSummary(container, "h2", openRange, true);
             measurements({}, viewSignal).then(({ timezone }) => {
                 help.textContent = `Time zone: ${timezone}. Use YYYY-MM-DD HH:mm (24-hour time), ` +
                     "a date and time with a UTC offset, Unix seconds, now, or a relative time such as now-3h.";
@@ -1743,7 +1781,7 @@
             });
             chart.id = "target-measurement-chart";
             details.append(chart);
-            const update = setupMeasurementSummary(chart);
+            const update = setupMeasurementSummary(chart, "h3", undefined, true);
             chart.append(openRange);
             let selected;
 

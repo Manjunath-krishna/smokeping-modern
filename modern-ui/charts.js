@@ -252,7 +252,7 @@ window.createSmokePingCharts = function ({ element, viewSignal, latencyLabels, l
             figure.hidden = !hasMeasurements(result) && !result?.markers;
             annotations.replaceChildren();
             if (result?.markers) {
-                const clock = new Intl.DateTimeFormat(undefined, {timeZone: result.timezone, hour: "2-digit",
+                const clock = new Intl.DateTimeFormat(undefined, {timeZone: result.timezone, month: "short", day: "numeric", hour: "2-digit",
                     minute: "2-digit", second: "2-digit", timeZoneName: "shortOffset"});
                 for (const marker of result.markers) {
                     const label = element("span", "", marker.label + " · " + clock.format(marker.at * 1000));

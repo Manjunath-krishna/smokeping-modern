@@ -19,7 +19,47 @@ import auth
 import transports
 import history
 import monitor
+import measurements
 import settings
+
+
+class InvestigationTests(unittest.TestCase):
+    def test_unknown_loss_is_not_recovery(self):
+        info = 'step = 30\nlast_update = 150\nrra[0].cf = "AVERAGE"\nrra[0].rows = 20\nrra[0].pdp_per_row = 1'
+        rows = "median loss ping1\n30: 0.1 0 0.1\n60: nan 1 nan\n90: nan nan nan\n120: 0.1 0 0.1"
+        with patch.object(measurements, "rrdtool", side_effect=[info, rows]):
+            result = measurements.summarize("peer.rrd", 0, 120, 600)
+        self.assertEqual((result["first_loss"], result["first_clear"]), (60, 120))
+        self.assertEqual((result["loss_intervals"], result["samples"]), (3, 4))
+
+    def test_timeline_reads_only_selected_target_and_window(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(history, "DATA", Path(directory)):
+            history.initialize()
+            for host in ["peer", "other"]:
+                for stamp, hop in [(10, "A"), (30, "B"), (60, "C")]:
+                    history.store_check(host, "192.0.2.1", stamp, ("192.0.2.1", [hop, "192.0.2.1"], [1, 2], "reached"))
+            events = measurements.route_events("peer", 20, 40)["route_events"]
+            self.assertEqual(events, [{"at": 30, "label": "Responding IP changed"}])
+
+    def test_rule_explanation_uses_host_override_and_evaluator_state(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.row_factory = sqlite3.Row
+        db.executescript(alerts.SCHEMA)
+        for host in ("", "peer"):
+            db.execute("INSERT INTO rules(name,target,metric,threshold,consecutive,channels,enabled,created) "
+                       "VALUES ('Loss',?,'loss',4,3,'[]',1,1)", (host,))
+        db.execute("INSERT INTO evaluations VALUES (2,'peer',30,2,0)")
+        db.execute("INSERT INTO deliveries(channel,channel_name,event,target,payload,created,next_try,state) "
+                   "VALUES (1,'Ops','recovery','peer',?,20,20,'sent')", ('{"rule_id":2}',))
+        with (patch.object(monitor, "target_index", return_value={"peer": {"address": "127.0.0.1"}}),
+              patch.object(monitor, "snapshot", return_value={"peer": {"loss": 5}})):
+            loss, latency, _ = alerts.explain(db, "peer")["decisions"]
+        self.assertEqual(loss["mode"], "override")
+        rule, = loss["rules"]
+        self.assertEqual((rule["value"], rule["streak"], rule["required"]), (5, 2, 3))
+        self.assertEqual(rule["delivery"]["state"], "sent")
+        self.assertEqual(latency["mode"], "unconfigured")
 
 
 class OriginTests(unittest.TestCase):

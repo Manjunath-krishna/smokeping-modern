@@ -49,6 +49,16 @@ Start at the overview and open a host or group. Look at the archive coverage, la
 
 Use the time fields or drag across a graph to investigate a range. A local time that occurs twice during a clock change needs an explicit UTC offset. Compare check timestamps and responding addresses in Traceroute history. A reply gained or lost can reflect router response behavior. Route periods summarize consecutive observations, preserve partial evidence and mark gaps. Manual traces share four collector slots with scheduled traces. The manual queue holds eight targets and enforces a per-target cooldown of 30 seconds and twelve requests per minute across the installation.
 
+### Comparing peers and sharing evidence
+
+Open a measured target, select a preset or custom range, then expand **Compare peers**. The graph retains the selected target and accepts up to two additional peers. The initial choices use the same exchange and a different exchange where possible, with native target groups as a fallback. Both comparison requests use the exact start and end of the target graph. Review the coverage beside each peer before interpreting a gap. Select a peer in the chart legend to inspect its line separately.
+
+Target graphs mark the first archive interval with observed loss and the first subsequent zero-loss interval in the selected window. At coarse archive resolutions these are interval boundaries. A gap contains no evidence of recovery. The graph also marks up to eight recent observed route changes in the window. Partial hop replies can change between checks.
+
+Expand **Share incident summary** on the graph to copy its UTC time window, loss and latency coverage, measured averages, observed events and graph link. The overview’s existing incident summary includes these observations alongside the recorded alert and recovery times.
+
+Operators can expand **Why did this host alert?** beside collection status. Each metric shows whether rules are inherited, overridden, muted or unconfigured. Active rules show their threshold, current value, recorded evaluator state, number of enabled delivery channels and most recent retained delivery. For a missing-data rule, progress is measured in elapsed probe intervals. A disabled channel or a failed delivery can leave a firing rule without a received notification.
+
 ## Alert rules and delivery
 
 Configure a channel, queue a test and review its delivery status. A test sends to the configured destination. SMTP supports TLS and STARTTLS, with local plaintext limited to loopback. Email accepts up to ten recipients. Telegram uses a bot token, chat ID and optional topic. Teams accepts an endpoint for an Adaptive Card. Webhooks receive JSON and can use a bearer token. Private destinations also require the installation override listed above.

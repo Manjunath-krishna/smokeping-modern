@@ -95,6 +95,8 @@ def verify(image, port, dashboard=None, local=False):
         _, body = check("admin/settings.cgi", 200)
         assert "Asia/Kolkata" in json.loads(body)["timezones"]
         check("js/target-index.json", 200)
+        check("js/investigations.js", 200)
+        check("admin/alerts.cgi?explain=unknown", 404)
         deadline = time.monotonic() + 10
         while True:
             try:
@@ -125,6 +127,7 @@ def verify(image, port, dashboard=None, local=False):
         check("monitor.cgi?diagnostics=1", 403)
         check("admin/settings.cgi", 403)
         check("admin/alerts.cgi", 403)
+        check("admin/alerts.cgi?explain=unknown", 403)
         check("admin/targets.cgi", 403, {"action": "discard"})
         check("admin/auth.cgi", 200, {"action": "logout"})
         print("Candidate bootstrap, role access, catalog revalidation and sign-out passed.")

@@ -1039,3 +1039,10 @@ textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
     color: #783d05;
     background: #fff3cd;
 }
+
+.peer-comparison, .alert-decisions { margin-block: 1rem; }
+.peer-comparison > summary, .alert-decisions > summary { cursor: pointer; font-weight: 600; }
+.peer-comparison .graph-ranges { margin-block: .75rem; flex-wrap: wrap; }
+.peer-comparison label { display: grid; gap: .25rem; max-width: 100%; }
+.peer-comparison select { max-width: 100%; }
+.alert-decisions strong { display: block; margin-block-start: .75rem; }

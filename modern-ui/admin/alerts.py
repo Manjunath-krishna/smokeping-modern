@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS deliveries (
     created INTEGER NOT NULL, next_try INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
     state TEXT NOT NULL DEFAULT 'queued', error TEXT, observed_at INTEGER
 );
+CREATE INDEX IF NOT EXISTS deliveries_target_id ON deliveries(target,id DESC);
 CREATE INDEX IF NOT EXISTS deliveries_state ON deliveries(state, next_try);
 CREATE INDEX IF NOT EXISTS deliveries_channel_event ON deliveries(channel, event, id);
 """
@@ -356,6 +357,40 @@ def effective_policy(connection, host):
     return result
 
 
+def explain(connection, host):
+    entry = monitor.target_index().get(host)
+    if not entry or not entry["address"]:
+        raise settings.RequestError("404 Not Found", "Choose a monitored host.")
+    sample = monitor.snapshot().get(entry.get("archive_id", host)) or {}
+    rules = connection.execute("""
+        SELECT rules.*, evaluations.streak, evaluations.firing, evaluations.last_sample
+        FROM rules LEFT JOIN evaluations ON evaluations.rule=rules.id AND evaluations.target=?
+        WHERE enabled=1 AND rules.target IN ('',?) ORDER BY name,id
+    """, (host, host)).fetchall()
+    decisions = []
+    now = int(time.time())
+    for metric, (label, unit) in METRICS.items():
+        mode, active = policy_rules(host, metric, rules)
+        items = []
+        for rule in active:
+            value = sample.get(metric)
+            if metric == "missing" and sample.get("last_measurement") and sample.get("step"):
+                last = sample["last_measurement"]
+                baseline = last if rule["firing"] else max(last, rule["created"])
+                value = max(0, (now - baseline) // sample["step"])
+            delivery = connection.execute("""
+                SELECT event,state,channel_name,created FROM deliveries
+                WHERE target=? AND event IN ('alert','recovery') AND json_extract(payload,'$.rule_id')=?
+                ORDER BY id DESC LIMIT 1
+            """, (host, rule["id"])).fetchone()
+            items.append({"name": rule["name"], "threshold": rule["threshold"], "value": value,
+                          "required": rule["consecutive"], "streak": rule["streak"], "firing": bool(rule["firing"]),
+                          "evaluated_at": rule["last_sample"], "enabled_channels": len(rule_channels(connection, rule)),
+                          "delivery": dict(delivery) if delivery else None})
+        decisions.append({"metric": metric, "label": label, "unit": unit, "mode": mode, "rules": items})
+    return {"decisions": decisions}
+
+
 def view(connection, host=""):
     index = monitor.target_index()
     return {
@@ -383,8 +418,11 @@ def cgi_main():
         if method == "GET":
             require_session()
             with closing(connect()) as connection:
-                host = parse_qs(os.getenv("QUERY_STRING", "")).get("host", [""])[0]
-                settings.respond("200 OK", view(connection, host))
+                params = parse_qs(os.getenv("QUERY_STRING", ""))
+                if "explain" in params:
+                    settings.respond("200 OK", explain(connection, params["explain"][0]))
+                else:
+                    settings.respond("200 OK", view(connection, params.get("host", [""])[0]))
         else:
             data = settings.authorized_request()
             with closing(connect()) as connection, connection:

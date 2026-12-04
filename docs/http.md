@@ -50,6 +50,12 @@ if (host) {
 }
 ```
 
+### Investigation data
+
+Single-archive measurement summaries can include `first_loss` and `first_clear`, expressed as Unix timestamps at archive interval boundaries. A null or absent value means that observation was unavailable. Add `events=1` to include `route_events`, with each entry containing an observation time `at` and a description `label`. This uses the latest 2000 recorded routed checks within the window and returns at most eight changes. A trace database failure sets `route_history_unavailable` and preserves the RRD results.
+
+Operators can read `admin/alerts.cgi?explain=<target-id>` for effective rules by metric. Each decision includes its policy mode and rules, current snapshot value, threshold, consecutive sample requirement and recorded streak, firing state, last evaluation sample, enabled channel count and latest retained delivery result. This endpoint uses the existing operator session. Peer comparisons use separate measurement requests with identical absolute bounds.
+
 ## Operator configuration
 
 | Endpoint | Reads | POST operations |
